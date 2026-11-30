@@ -1,6 +1,6 @@
 # CI: roda em todo push para a main e em todo Pull Request.
 # Para BLOQUEAR merge com erro: Settings → Rules → Rulesets → proteger a main
-# → "Require status checks to pass" → selecionar o check "Lint".
+# → "Require status checks to pass" → selecionar os checks "Lint" e "Test".
 name: CI
 
 on:
@@ -41,3 +41,26 @@ jobs:
 
       - name: Lint (ESLint)
         run: npm run lint
+
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    env:
+      HUSKY: 0
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v7
+
+      - name: Instalar Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Instalar dependências
+        run: npm ci
+
+      # Roda o script `test` de cada workspace que tiver um
+      # (server, web, eslint-config).
+      - name: Testes
+        run: npm test
