@@ -64,3 +64,7 @@ jobs:
       # (server, web, eslint-config).
       - name: Testes
         run: npm test
+
+      # Testes e2e (hoje só o server tem).
+      - name: Testes e2e
+        run: npm run test:e2e
