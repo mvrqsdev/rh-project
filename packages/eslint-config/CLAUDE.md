@@ -131,12 +131,12 @@ dos apps) sobre um fixture em `test/fixtures/<preset>/` e compara a **lista exat
 regras acusadas. O teste falha se o preset não carregar, se der erro de parse, ou se acusar
 regras diferentes das esperadas.
 
-| Preset | Fixture                 | O que garante                                                                           |
-| ------ | ----------------------- | --------------------------------------------------------------------------------------- |
-| `base` | `base/sample.ts`        | Acusa `@typescript-eslint/no-explicit-any`.                                             |
-| `nest` | `nest/src/sample.ts`    | Acusa `no-floating-promises`, provando que o type-checking (`projectService`) funciona. |
-| `nest` | `nest/sample.config.ts` | Não quebra com `You have used a rule which requires type information` em `*.config.ts`. |
-| `next` | `next/src/sample.tsx`   | Acusa `react-hooks/rules-of-hooks` (plugins do `eslint-config-next` carregados).        |
+| Preset | Fixture                 | O que garante                                                                                                                                                  |
+| ------ | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `base` | `base/sample.ts`        | Acusa `@typescript-eslint/no-explicit-any`.                                                                                                                    |
+| `nest` | `nest/src/sample.ts`    | Acusa `no-floating-promises`, provando que o type-checking (`projectService`) funciona.                                                                        |
+| `nest` | `nest/sample.config.ts` | Não acusa `no-unsafe-*` (bloco `rh/nest/untyped-files`) nem quebra com `You have used a rule which requires type information` (escopo do plugin nestjs-typed). |
+| `next` | `next/src/sample.tsx`   | Acusa `react-hooks/rules-of-hooks` (plugins do `eslint-config-next` carregados).                                                                               |
 
 - Ao mudar uma regra que um fixture usa, atualize o fixture ou a regra esperada no teste.
 - Ao criar um preset novo (ex.: `react-native`), adicione um fixture e um `describe`.

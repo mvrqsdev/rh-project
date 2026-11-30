@@ -51,7 +51,7 @@ describe('preset nest', () => {
     });
   });
 
-  it('não quebra em *.config.ts (arquivo sem type-checking)', async () => {
+  it('*.config.ts fica sem regras com tipos e não quebra', async () => {
     assert.deepEqual(await lint(preset, 'nest', ['sample.config.ts']), {
       'sample.config.ts': [],
     });

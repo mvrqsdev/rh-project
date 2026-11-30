@@ -1,4 +1,8 @@
-// Fixture do preset `nest`: arquivos *.config.ts ficam sem type-checking.
-// Se uma regra que exige tipos rodar aqui, o ESLint quebra com
+// Fixture do preset `nest`: arquivos *.config.ts ficam sem type-checking
+// (bloco `rh/nest/untyped-files`). Com tipos, `JSON.parse` (retorna `any`)
+// acusaria `no-unsafe-assignment` e `no-unsafe-member-access`. E se uma regra
+// do plugin nestjs-typed rodar aqui, o ESLint quebra com
 // "You have used a rule which requires type information".
-export default { value: 1 };
+const parsed = JSON.parse('{"value": 1}');
+
+export default { value: parsed.value };
