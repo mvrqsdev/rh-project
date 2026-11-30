@@ -60,11 +60,14 @@ jobs:
       - name: Instalar dependências
         run: npm ci
 
-      # Roda o script `test` de cada workspace que tiver um
-      # (server, web, eslint-config).
+      # Roda o script `test` de cada workspace que tiver um. Workspace sem
+      # script `test` é pulado sem aviso (`--if-present`): ao criar um app
+      # novo, adicione o script para ele entrar no CI.
       - name: Testes
         run: npm test
 
-      # Testes e2e (hoje só o server tem).
+      # Testes e2e (hoje só o server tem). Roda mesmo se os unitários
+      # falharem, para o log mostrar todas as falhas de uma vez.
       - name: Testes e2e
+        if: ${{ !cancelled() }}
         run: npm run test:e2e
