@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "test": "node --test \"test/*.test.mjs\"",
     "rules": "node scripts/print-rules.mjs"
   },
   "exports": {
