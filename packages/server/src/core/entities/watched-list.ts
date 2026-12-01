@@ -1,13 +1,14 @@
 // Lista filha de um agregado que rastreia o que mudou desde que foi carregada,
 // para o repositório persistir só a diferença (inserir os novos, apagar os
-// removidos) em vez de regravar a lista inteira.
+// removidos) em vez de regravar a lista inteira. Depois de salvar, o
+// repositório chama `commit()` para os itens atuais virarem a nova base.
 //
 //   class RequestDocumentList extends WatchedList<RequestDocument> {
 //     compareItems(a, b) { return a.id.equals(b.id); }
 //   }
 export abstract class WatchedList<T> {
   private currentItems: T[];
-  private readonly initial: T[];
+  private initial: T[];
   private newItems: T[] = [];
   private removedItems: T[] = [];
 
@@ -19,16 +20,23 @@ export abstract class WatchedList<T> {
   /** Diz se dois itens representam o mesmo elemento (ex.: mesmo id). */
   abstract compareItems(a: T, b: T): boolean;
 
-  getItems(): T[] {
+  getItems(): readonly T[] {
     return this.currentItems;
   }
 
-  getNewItems(): T[] {
+  getNewItems(): readonly T[] {
     return this.newItems;
   }
 
-  getRemovedItems(): T[] {
+  getRemovedItems(): readonly T[] {
     return this.removedItems;
+  }
+
+  /** Chamado pelo repositório após salvar: os itens atuais viram a base. */
+  commit(): void {
+    this.initial = [...this.currentItems];
+    this.newItems = [];
+    this.removedItems = [];
   }
 
   exists(item: T): boolean {

@@ -49,24 +49,24 @@ test/
 
 ### Blocos do `core`
 
-| Bloco                       | Para que serve                                                                                                                              |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `UniqueEntityID`            | Id das entidades (UUID gerado quando não é informado).                                                                                      |
-| `Entity<Props>`             | Entidade com identidade: igualdade pelo id. A subclasse expõe um `static create(...)`; o construtor é protegido.                            |
-| `ValueObject<Props>`        | Objeto sem identidade (ex.: CPF, endereço): igualdade por todas as propriedades.                                                            |
-| `AggregateRoot<Props>`      | Entidade raiz de um agregado. Gera eventos com `addDomainEvent` e os guarda até o repositório salvar.                                       |
-| `WatchedList<T>`            | Lista filha do agregado que rastreia itens novos (`getNewItems`) e removidos (`getRemovedItems`), para o repositório gravar só a diferença. |
-| `DomainEvents`              | Registro de handlers (`register`) e despacho dos eventos de um agregado (`dispatchEventsForAggregate`).                                     |
-| `Either` / `left` / `right` | Retorno dos services: erro de domínio no `left`, sucesso no `right`, sem lançar exceção.                                                    |
-| `DomainError`               | Base dos erros de domínio. `ResourceNotFoundError` e `NotAllowedError` já existem.                                                          |
+| Bloco                       | Para que serve                                                                                                                                                                       |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `UniqueEntityID`            | Id das entidades (UUID gerado quando não é informado).                                                                                                                               |
+| `Entity<Props>`             | Entidade com identidade: igualdade pelo id. A subclasse expõe um `static create(...)`; o construtor é protegido.                                                                     |
+| `ValueObject<Props>`        | Objeto sem identidade (ex.: CPF, endereço): igualdade por todas as propriedades.                                                                                                     |
+| `AggregateRoot<Props>`      | Entidade raiz de um agregado. Gera eventos com `addDomainEvent` e os guarda até o repositório salvar.                                                                                |
+| `WatchedList<T>`            | Lista filha do agregado que rastreia itens novos (`getNewItems`) e removidos (`getRemovedItems`), para o repositório gravar só a diferença. `commit()` zera a diferença após o save. |
+| `DomainEvents`              | Registro de handlers pela classe do evento (`register(Evento, callback)`) e despacho dos eventos de um agregado (`dispatchEventsForAggregate(aggregate)`).                           |
+| `Either` / `left` / `right` | Retorno dos services: erro de domínio no `left`, sucesso no `right`, sem lançar exceção.                                                                                             |
+| `DomainError`               | Base dos erros de domínio. `ResourceNotFoundError` e `NotAllowedError` já existem.                                                                                                   |
 
 ### Convenções
 
 - **Service ≠ HTTP.** O service recebe e devolve dados do domínio, nunca DTO HTTP. O controller converte a entrada (DTO, validado pelos contratos de `@rh/contracts`) e a saída (presenter), e transforma cada `DomainError` do `left` no status HTTP certo.
 - **Repositórios.** Cada repositório é uma classe abstrata no `application` do contexto (o Nest injeta pela classe). A implementação real fica na infra, e uma implementação in-memory fica em `test/repositories/`, usada nos testes unitários dos services, que rodam sem banco.
-- **Listas filhas.** Use `WatchedList` para coleções do agregado. No save, o repositório insere `getNewItems()` e apaga `getRemovedItems()`.
-- **Eventos de domínio.** O agregado chama `addDomainEvent(...)`. O repositório (real ou in-memory) chama `DomainEvents.dispatchEventsForAggregate(aggregate.id)` **depois** de salvar com sucesso; se o save falhar, nada é despachado. Os handlers (ex.: enviar e-mail) ficam no `application`, implementam `EventHandler` e são registrados na infra. Eles são chamados sem `await`, então tratam os próprios erros.
-- **Testes.** Nos testes que usam eventos, limpe o estado global no `beforeEach` com `DomainEvents.clearHandlers()` e `DomainEvents.clearMarkedAggregates()`. O fluxo completo (agregado → save no repositório in-memory → handler) está em `src/core/events/domain-events.spec.ts`.
+- **Listas filhas.** Use `WatchedList` para coleções do agregado. No save, o repositório insere `getNewItems()`, apaga `getRemovedItems()` e, depois de gravar, chama `commit()` na lista, para um segundo save não repetir a diferença.
+- **Eventos de domínio.** O agregado chama `addDomainEvent(...)`, e o evento fica guardado nele. O repositório (real ou in-memory) chama `DomainEvents.dispatchEventsForAggregate(aggregate)` **depois** de salvar com sucesso; se o save falhar, nada é despachado e os eventos continuam no agregado. Os handlers (ex.: enviar e-mail) ficam no `application`, implementam `EventHandler` e se registram pela classe do evento: `DomainEvents.register(DocumentoRecusadoEvent, callback)`. Eles são chamados sem `await`. Um handler que lança erro ou rejeita não afeta os outros nem o save: o erro vai para `DomainEvents.onHandlerError` (por padrão, `console.error`; a infra pode trocar pelo logger do Nest).
+- **Testes.** Nos testes que usam eventos, limpe os handlers no `beforeEach` com `DomainEvents.clearHandlers()`. O fluxo completo (agregado → save no repositório in-memory → handler) está em `src/core/events/domain-events.spec.ts`.
 
 ## Project setup
 

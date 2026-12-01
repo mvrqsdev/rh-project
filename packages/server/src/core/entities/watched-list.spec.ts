@@ -104,6 +104,36 @@ describe('WatchedList', () => {
     expect(list.getRemovedItems()).toEqual([1]);
   });
 
+  it('commit (após o save) torna os itens atuais a nova base', () => {
+    const list = new NumberList([1, 2]);
+    list.add(3);
+    list.remove(1);
+
+    list.commit();
+
+    expect(list.getItems()).toEqual([2, 3]);
+    expect(list.getNewItems()).toEqual([]);
+    expect(list.getRemovedItems()).toEqual([]);
+
+    list.add(4);
+    list.remove(3);
+
+    expect(list.getNewItems()).toEqual([4]);
+    expect(list.getRemovedItems()).toEqual([3]);
+  });
+
+  it('update depois do commit compara com a nova base', () => {
+    const list = new NumberList([1, 2]);
+    list.add(3);
+    list.commit();
+
+    list.update([2]);
+
+    // A base agora é [1, 2, 3]: 1 e 3 saíram.
+    expect(list.getNewItems()).toEqual([]);
+    expect(list.getRemovedItems()).toEqual([1, 3]);
+  });
+
   it('compara itens pelo compareItems (objetos por id)', () => {
     class ItemList extends WatchedList<{ id: string }> {
       compareItems(a: { id: string }, b: { id: string }) {
