@@ -5,6 +5,9 @@
   "author": "",
   "private": true,
   "license": "UNLICENSED",
+  "engines": {
+    "node": ">=24.9"
+  },
   "scripts": {
     "build": "nest build",
     "deploy": "nest deploy",
@@ -13,11 +16,11 @@
     "start:debug": "nest start --debug --watch",
     "start:prod": "node dist/main",
     "lint": "eslint .",
-    "test": "NODE_OPTIONS=--experimental-vm-modules jest --selectProjects unit",
-    "test:watch": "NODE_OPTIONS=--experimental-vm-modules jest --selectProjects unit --watch",
-    "test:cov": "NODE_OPTIONS=--experimental-vm-modules jest --coverage",
+    "test": "node --experimental-vm-modules ../../node_modules/jest/bin/jest.js --selectProjects unit",
+    "test:watch": "node --experimental-vm-modules ../../node_modules/jest/bin/jest.js --selectProjects unit --watch",
+    "test:cov": "node --experimental-vm-modules ../../node_modules/jest/bin/jest.js --coverage",
     "test:debug": "node --inspect-brk --experimental-vm-modules ../../node_modules/jest/bin/jest.js --runInBand",
-    "test:e2e": "NODE_OPTIONS=--experimental-vm-modules jest --selectProjects e2e",
+    "test:e2e": "node --experimental-vm-modules ../../node_modules/jest/bin/jest.js --selectProjects e2e",
     "lint:fix": "eslint . --fix"
   },
   "dependencies": {
