@@ -25,11 +25,13 @@ Ele centraliza as regras de lint. Cada app do monorepo importa o preset do seu f
 
 ```
 packages/eslint-config/
-├── package.json          exports: ./base, ./nest, ./next  |  script: rules
+├── package.json          exports: ./base, ./nest, ./next  |  scripts: test, rules
 ├── base.mjs              @eslint/js recommended + typescript-eslint recommended + ignores
 ├── nest.mjs              base + recommendedTypeChecked + plugin nestjs-typed + globals node/jest
 ├── next.mjs              eslint-config-next (core-web-vitals + typescript) + @eslint/js recommended
 ├── scripts/print-rules.mjs   lista as regras efetivas de um arquivo
+├── test/presets.test.mjs     smoke tests dos presets (node --test)
+├── test/fixtures/            um projeto mínimo por preset (base, nest, next)
 ├── ESLINT-RULES.md       documentação de TODAS as regras ativas (manter atualizado!)
 └── CLAUDE.md             este arquivo
 ```
@@ -67,7 +69,7 @@ packages/eslint-config/
    - Só **um app específico**: no `eslint.config.mjs` do próprio app, depois do preset.
    - Só em **alguns arquivos**: um bloco com `files: [...]` (ex.: `['**/*.spec.ts']`).
 2. Formato: `'nome-da-regra': 'off' | 'warn' | 'error'` ou `['error', { ...opções }]`.
-3. Rode o lint da raiz: `npm run lint`.
+3. Rode o lint da raiz (`npm run lint`) e os smoke tests (`npm test -w @rh/eslint-config`).
 4. **Atualize o `ESLINT-RULES.md`** (veja abaixo).
 
 Exemplo, no `nest.mjs`:
@@ -122,6 +124,25 @@ Exemplo, no `nest.mjs`:
    ```
 6. Rode `npm install` na raiz, depois `npm run lint`, e adicione a coluna "Mobile" no `ESLINT-RULES.md`.
 
+## Smoke tests
+
+`test/presets.test.mjs` roda cada preset (via API `ESLint`, sem ler o `eslint.config.mjs`
+dos apps) sobre um fixture em `test/fixtures/<preset>/` e compara a **lista exata** de
+regras acusadas. O teste falha se o preset não carregar, se der erro de parse, ou se acusar
+regras diferentes das esperadas.
+
+| Preset | Fixture                 | O que garante                                                                                                                                                  |
+| ------ | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `base` | `base/sample.ts`        | Acusa `@typescript-eslint/no-explicit-any`.                                                                                                                    |
+| `nest` | `nest/src/sample.ts`    | Acusa `no-floating-promises`, provando que o type-checking (`projectService`) funciona.                                                                        |
+| `nest` | `nest/sample.config.ts` | Não acusa `no-unsafe-*` (bloco `rh/nest/untyped-files`) nem quebra com `You have used a rule which requires type information` (escopo do plugin nestjs-typed). |
+| `next` | `next/src/sample.tsx`   | Acusa `react-hooks/rules-of-hooks` (plugins do `eslint-config-next` carregados).                                                                               |
+
+- Ao mudar uma regra que um fixture usa, atualize o fixture ou a regra esperada no teste.
+- Ao criar um preset novo (ex.: `react-native`), adicione um fixture e um `describe`.
+- A pasta vazia `next/pages/` (com `.gitkeep`) evita o aviso `Pages directory cannot be found`
+  da regra `@next/next/no-html-link-for-pages`.
+
 ## Manter o `ESLINT-RULES.md` atualizado
 
 O `ESLINT-RULES.md` documenta toda regra ativa (nome, valor em cada preset, se tem auto-fix,
@@ -160,4 +181,5 @@ Compare a saída com o `ESLINT-RULES.md`, adicione/remova linhas e traduza as de
 | `npm run format`                              | Formata o repo inteiro com o Prettier.                |
 | `npm run format:check`                        | Verifica a formatação sem alterar nada (bom para CI). |
 | `npm run lint -w packages/server`             | Lint de um app só.                                    |
+| `npm test -w @rh/eslint-config`               | Roda os smoke tests dos presets.                      |
 | `npx eslint --inspect-config` (dentro do app) | Abre um visualizador da config efetiva.               |
