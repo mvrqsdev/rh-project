@@ -25,6 +25,52 @@
 
 [Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
 
+## Arquitetura (DDD)
+
+### Estrutura de pastas
+
+```
+src/
+├── core/                     blocos genéricos, sem Nest e sem banco
+│   ├── entities/             UniqueEntityID, Entity, ValueObject, AggregateRoot, WatchedList
+│   ├── events/               DomainEvent, EventHandler
+│   ├── errors/               DomainError e erros base (ResourceNotFoundError, NotAllowedError)
+│   ├── types/                Optional<T, K>, JsonValue / JsonObject
+│   └── either.ts             Either (left = falha, right = sucesso)
+├── domain/<contexto>/
+│   ├── enterprise/           entidades, agregados, value objects e eventos do contexto
+│   └── application/          services (casos de uso), interfaces de repositório e handlers de eventos
+└── infra/                    Nest: http, banco, outbox, e-mail, env
+test/
+├── events/                   InMemoryOutbox (substituto do outbox nos testes unitários)
+└── repositories/             repositórios in-memory usados nos testes unitários dos services
+```
+
+`core` e `domain` não importam nada de `infra`, do Nest nem do Prisma. A dependência é sempre de fora para dentro: `infra` → `application` → `enterprise` → `core`.
+
+### Blocos do `core`
+
+| Bloco                       | Para que serve                                                                                                                                                                       |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `UniqueEntityID`            | Id das entidades (UUID gerado quando não é informado).                                                                                                                               |
+| `Entity<Props>`             | Entidade com identidade: igualdade pelo id. A subclasse expõe um `static create(...)`; o construtor é protegido.                                                                     |
+| `ValueObject<Props>`        | Objeto sem identidade (ex.: CPF, endereço): igualdade por todas as propriedades.                                                                                                     |
+| `AggregateRoot<Props>`      | Entidade raiz de um agregado. Gera eventos com `addDomainEvent` e os guarda até o repositório gravá-los no outbox.                                                                   |
+| `WatchedList<T>`            | Lista filha do agregado que rastreia itens novos (`getNewItems`) e removidos (`getRemovedItems`), para o repositório gravar só a diferença. `commit()` zera a diferença após o save. |
+| `DomainEvent`               | Evento serializável: `{ topic, payload }`, com payload só de JSON (ids, strings, números; datas como string ISO). É o que vai para o outbox.                                         |
+| `EventHandler<Event>`       | Reação a um evento (`handle(event)`), no `application`. A infra liga o handler ao outbox como consumidor.                                                                            |
+| `Either` / `left` / `right` | Retorno dos services: erro de domínio no `left`, sucesso no `right`, sem lançar exceção.                                                                                             |
+| `DomainError`               | Base dos erros de domínio. `ResourceNotFoundError` e `NotAllowedError` já existem.                                                                                                   |
+
+### Convenções
+
+- **Service ≠ HTTP.** O service recebe e devolve dados do domínio, nunca DTO HTTP. O controller converte a entrada (DTO, validado pelos contratos de `@rh/contracts`) e a saída (presenter), e transforma cada `DomainError` do `left` no status HTTP certo.
+- **Repositórios.** Cada repositório é uma classe abstrata no `application` do contexto (o Nest injeta pela classe). A implementação real fica na infra, e uma implementação in-memory fica em `test/repositories/`, usada nos testes unitários dos services, que rodam sem banco.
+- **Listas filhas.** Use `WatchedList` para coleções do agregado. No save, o repositório insere `getNewItems()`, apaga `getRemovedItems()` e, depois de gravar, chama `commit()` na lista, para um segundo save não repetir a diferença.
+- **Eventos de domínio.** Os eventos **não** são despachados em memória. O agregado chama `addDomainEvent({ topic, payload })`, e o evento fica guardado nele. O repositório real grava o agregado e os eventos no outbox (`@nestjs/outbox`) na mesma transação (`prisma.$transaction(async (tx) => ...)`, com o id do agregado como `key`), e depois do commit chama `aggregate.clearEvents()`. Se a transação falhar, nada vai para o outbox e os eventos continuam no agregado. O relay do outbox entrega as mensagens em segundo plano, com retry (ver #13 e #14).
+- **Handlers.** Ficam no `application`, implementam `EventHandler<Evento>` e não conhecem o outbox. A infra os liga como consumidores (`@OnOutboxMessage(topic, { consumer })`) e chama `handle({ topic, payload })`. A entrega é "pelo menos uma vez", então o handler precisa tolerar receber o mesmo evento de novo.
+- **Testes.** O repositório in-memory recebe um `InMemoryOutbox` (`test/events/`), chama `outbox.add(aggregate)` e depois `aggregate.clearEvents()` no save. O teste confere `outbox.messages` e executa o handler com `outbox.deliver(topic, handler)`. O fluxo completo (agregado → save → evento gravado → handler executado) está em `src/core/events/domain-event.spec.ts`.
+
 ## Project setup
 
 ```bash
