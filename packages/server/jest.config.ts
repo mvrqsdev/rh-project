@@ -44,6 +44,9 @@ const config: Config = {
     'apps/**/*.(t|j)s',
     // Bootstrap do servidor: não é exercitado pelos testes.
     '!src/infra/main.ts',
+    // Os próprios testes não entram na cobertura.
+    '!**/*.spec.ts',
+    '!**/*.e2e-spec.ts',
   ],
   coverageDirectory: './coverage',
 };
