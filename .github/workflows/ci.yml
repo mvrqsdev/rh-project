@@ -85,6 +85,11 @@ jobs:
       - name: Gerar o Prisma Client
         run: npm run db:generate -w server
 
+      # Storage S3 dos e2e: o SeaweedFS do docker-compose. Não dá para ser
+      # serviço do job, que não aceita o `command` (`server -s3`) da imagem.
+      - name: Subir o SeaweedFS (S3)
+        run: docker compose up -d --wait seaweedfs
+
       # Roda o script `test` de cada workspace que tiver um. Workspace sem
       # script `test` é pulado sem aviso (`--if-present`): ao criar um app
       # novo, adicione o script para ele entrar no CI.

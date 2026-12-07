@@ -28,7 +28,7 @@ O `docker-compose.yml` da raiz sobe os serviços que o server usa:
 | Mailpit    | Captura os e-mails enviados em dev       | SMTP em `localhost:1025`, caixa em http://localhost:8025      |
 | SeaweedFS  | Storage compatível com S3 (bucket local) | `http://localhost:8333` (chave `rh`, segredo `rh-secret-dev`) |
 
-As credenciais são só de desenvolvimento. O SeaweedFS substitui o MinIO, que deixou de publicar imagem Docker pública.
+As credenciais são só de desenvolvimento. O SeaweedFS substitui o MinIO, que deixou de publicar imagem Docker pública. Ele cria o bucket no primeiro upload, e nenhum arquivo é lido sem credencial ou URL assinada.
 
 Primeira vez:
 
@@ -42,7 +42,7 @@ npm run dev:server
 
 `npm run services:down` desliga os serviços. Os dados ficam em volumes do Docker e voltam no próximo `services:up`. Para apagar tudo, use `docker compose down -v`.
 
-Banco, migrations e o padrão de repositório estão no [README do server](packages/server/README.md#banco-de-dados-prisma).
+Banco, migrations e o padrão de repositório estão no [README do server](packages/server/README.md#banco-de-dados-prisma). O storage de arquivos (S3/R2) também está no [README do server](packages/server/README.md#armazenamento-de-arquivos-s3).
 
 ## Comandos
 
@@ -83,7 +83,7 @@ Quando um workspace falha, os outros continuam rodando, e o comando termina com 
 O workflow `.github/workflows/ci.yml` roda em todo Pull Request e em todo push na `main`, com dois jobs:
 
 - **Lint:** gera o Prisma Client, depois `npm run format:check` e `npm run lint`.
-- **Test:** gera o Prisma Client, depois `npm test` e `npm run test:e2e`, com um PostgreSQL como serviço do job.
+- **Test:** gera o Prisma Client, sobe o SeaweedFS do docker-compose, depois roda `npm test` e `npm run test:e2e`, com um PostgreSQL como serviço do job.
 
 O ruleset da `main` só libera o merge quando:
 

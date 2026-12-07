@@ -5,6 +5,7 @@ import { DatabaseModule } from './database/database.module';
 import { envSchema } from './env/env';
 import { EnvModule } from './env/env.module';
 import { HttpModule } from './http/http.module';
+import { FileStorageModule } from './storage/file-storage.module';
 
 @Module({
   imports: [
@@ -20,6 +21,7 @@ import { HttpModule } from './http/http.module';
     // são gravados no outbox, na transação do agregado.
     OutboxModule.forRoot({ relay: { enabled: false } }),
     DatabaseModule,
+    FileStorageModule,
     HttpModule,
   ],
 })
