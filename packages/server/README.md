@@ -90,21 +90,61 @@ $ npm run start:dev
 $ npm run start:prod
 ```
 
-## Run tests
+## Testes
 
-```bash
-# unit tests
-$ npm run test
+Os testes usam [Jest](https://jestjs.io) com [ts-jest](https://kulshekhar.github.io/ts-jest/). Comandos, a partir da raiz do monorepo:
 
-# e2e tests
-$ npm run test:e2e
+| Comando                        | O que faz                                                 |
+| ------------------------------ | --------------------------------------------------------- |
+| `npm test -w server`           | Roda os testes unitários.                                 |
+| `npm run test:watch -w server` | Roda os testes unitários a cada alteração.                |
+| `npm run test:e2e -w server`   | Roda os testes e2e.                                       |
+| `npm run test:cov -w server`   | Roda unitários e e2e e gera a cobertura em `coverage/`.   |
+| `npm run test:debug -w server` | Roda os testes com o inspector do Node (`--inspect-brk`). |
 
-# test coverage
-$ npm run test:cov
-```
+### Onde fica cada teste
 
-- Os testes exigem **Node.js 24.9 ou superior** (o mesmo do CI). Os pacotes do Nest são só ESM, e o Jest só os carrega via `require(esm)` a partir dessa versão.
+| Tipo     | Onde                                                         | Exemplo                             |
+| -------- | ------------------------------------------------------------ | ----------------------------------- |
+| Unitário | Ao lado do arquivo testado, em `src/`, com sufixo `.spec.ts` | `src/infra/env/env.service.spec.ts` |
+| E2E      | Na pasta `test/`, com sufixo `.e2e-spec.ts`                  | `test/app.e2e-spec.ts`              |
+
+Os dois tipos são `projects` do mesmo `jest.config.ts` (`unit` e `e2e`), e os scripts escolhem qual rodar com `--selectProjects`.
+
+### Escrevendo testes
+
+- `describe`, `it`, `expect`, `beforeEach`, `jest` etc. são **globais**: não precisa importar. Os tipos vêm de `"types": ["node", "jest"]` no `tsconfig.json`.
+- **Unitário:** monte só o provider testado com `Test.createTestingModule` e troque as dependências por mocks:
+
+  ```ts
+  const moduleRef = await Test.createTestingModule({
+    providers: [EnvService, { provide: ConfigService, useValue: { get } }],
+  }).compile();
+
+  service = moduleRef.get(EnvService);
+  ```
+
+- **E2E:** suba o `AppModule` inteiro, faça as requisições com [supertest](https://github.com/ladjs/supertest) e feche a aplicação no `afterAll`:
+
+  ```ts
+  const moduleRef = await Test.createTestingModule({
+    imports: [AppModule],
+  }).compile();
+
+  app = moduleRef.createNestApplication();
+  await app.init();
+
+  await request(app.getHttpServer()).get('/health').expect(200);
+  ```
+
+- **Lint nos testes:** o preset `nest` desliga `unbound-method` e as regras `no-unsafe-*` nos arquivos de teste, porque `expect(service.metodo)` e `response.body` (que é `any`) geram falsos positivos. As demais regras valem normalmente.
+- **Cobertura:** os próprios testes e o `src/infra/main.ts` (bootstrap) ficam fora do relatório.
+
+### Ambiente dos testes
+
+- Os testes exigem **Node.js 24.9 ou superior** (o mesmo do CI). Os pacotes do Nest são só ESM, e o Jest só os carrega via `require(esm)` a partir dessa versão. Em versões menores, os testes falham com `Must use import to load ES Module`.
 - Os testes não leem o `.env`. O `test/setup-env.ts` sempre define `NODE_ENV=test` e um `DATABASE_URL` de teste, mesmo que o shell já tenha um `DATABASE_URL` exportado. Para apontar os testes para outro banco, defina `TEST_DATABASE_URL`.
+- **Ao adicionar uma variável obrigatória no `envSchema`**, defina um valor para ela no `test/setup-env.ts`. Sem isso, o e2e falha ao subir o `AppModule`.
 
 ## Deployment
 
