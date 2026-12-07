@@ -51,6 +51,24 @@ describe('preset nest', () => {
     });
   });
 
+  // A regra lê os módulos de `src` antes do lint. Os módulos não entram na
+  // lista de arquivos: se a regra só os conhecesse ao lintá-los (caso do glob
+  // com "\" no Windows), o service registrado também seria acusado.
+  it('injectable-should-be-provided acha o módulo sem lintar o arquivo dele', async () => {
+    assert.deepEqual(
+      await lint(preset, 'nest', [
+        'src/providers/a.service.ts',
+        'src/providers/orphan.service.ts',
+      ]),
+      {
+        'src/providers/a.service.ts': [],
+        'src/providers/orphan.service.ts': [
+          '@darraghor/nestjs-typed/injectable-should-be-provided',
+        ],
+      },
+    );
+  });
+
   it('*.config.ts fica sem regras com tipos e não quebra', async () => {
     assert.deepEqual(await lint(preset, 'nest', ['sample.config.ts']), {
       'sample.config.ts': [],
