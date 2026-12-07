@@ -53,6 +53,7 @@ packages/eslint-config/
   - Usa `flatRecommended` + `flatNoSwagger`. **Ao instalar `@nestjs/swagger`, remova o `flatNoSwagger`.**
   - O bloco tem `files: ['**/*.ts']` e `ignores: ['**/*.config.{ts,mts,cts}']`. As regras do plugin exigem type-checking e **quebram o ESLint inteiro** (`You have used a rule which requires type information`) se rodarem em arquivos sem tipos. O `tseslint.configs.disableTypeChecked` não desliga regras de plugins de terceiros, então mantenha esse escopo.
   - A regra `injectable-should-be-provided` resolve os globs de `src` a partir do `process.cwd()`. Por isso o `src` é montado como caminho **absoluto** com `path.join(tsconfigRootDir, 'src/**/*.ts')`. Não troque por caminho relativo.
+  - O caminho do `src` usa **`/`** como separador (`.split(path.sep).join('/')`). No glob, `\` é escape: no Windows, o `path.join` gera `\`, o glob não acha nenhum arquivo, e a regra só conhece os módulos que já lintou. Aí ela acusa providers registrados, conforme a ordem dos arquivos. O CI (Linux) não pega esse caso, só o smoke test rodado no Windows.
   - Ela também mantém um cache do mapa de módulos. Se o VS Code continuar acusando _"Expected Injectable ... to be referenced"_ depois de registrar o provider, altere qualquer caractere no arquivo do service ou rode "ESLint: Restart ESLint Server".
 
 ### `next.mjs`
@@ -136,6 +137,7 @@ regras diferentes das esperadas.
 | `base` | `base/sample.ts`        | Acusa `@typescript-eslint/no-explicit-any`.                                                                                                                    |
 | `nest` | `nest/src/sample.ts`    | Acusa `no-floating-promises`, provando que o type-checking (`projectService`) funciona.                                                                        |
 | `nest` | `nest/sample.config.ts` | Não acusa `no-unsafe-*` (bloco `rh/nest/untyped-files`) nem quebra com `You have used a rule which requires type information` (escopo do plugin nestjs-typed). |
+| `nest` | `nest/src/providers/`   | `injectable-should-be-provided` acusa o service sem módulo e aceita o registrado, sem lintar o arquivo do módulo (o glob do `src` funciona no Windows).        |
 | `next` | `next/src/sample.tsx`   | Acusa `react-hooks/rules-of-hooks` (plugins do `eslint-config-next` carregados).                                                                               |
 
 - Ao mudar uma regra que um fixture usa, atualize o fixture ou a regra esperada no teste.
