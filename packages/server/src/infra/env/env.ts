@@ -6,7 +6,8 @@ export const envSchema = z.object({
     .enum(['development', 'production', 'test'])
     .optional()
     .default('development'),
-  DATABASE_URL: z.string().url(),
+  // URL do PostgreSQL. O parâmetro `?schema=` escolhe o schema (padrão `public`).
+  DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
 });
 
 export type Env = z.infer<typeof envSchema>;

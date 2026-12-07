@@ -1,0 +1,57 @@
+# Serviços de desenvolvimento. Subir: `npm run services:up`. Descer: `npm run services:down`.
+# As credenciais são só de desenvolvimento e batem com o .env.example do server.
+name: rh-project
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: rh
+      POSTGRES_PASSWORD: rh
+      POSTGRES_DB: rh
+    ports:
+      - '5432:5432'
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U rh -d rh']
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  # E-mail em dev: captura tudo que o server envia por SMTP (porta 1025).
+  # Caixa de entrada em http://localhost:8025.
+  mailpit:
+    image: axllent/mailpit:v1.34.1
+    ports:
+      - '1025:1025'
+      - '8025:8025'
+    healthcheck:
+      test: ['CMD', '/mailpit', 'readyz']
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  # Storage compatível com S3 em dev (endpoint http://localhost:8333).
+  # Substitui o MinIO, que não publica mais imagem Docker pública.
+  # Bucket privado: leitura e escrita só com credencial ou URL assinada.
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.56
+    command: server -s3 -dir=/data
+    environment:
+      AWS_ACCESS_KEY_ID: rh
+      AWS_SECRET_ACCESS_KEY: rh-secret-dev
+    ports:
+      - '8333:8333'
+    volumes:
+      - seaweedfs-data:/data
+    healthcheck:
+      # 127.0.0.1, e não localhost: o SeaweedFS só escuta em IPv4.
+      test: ['CMD', 'nc', '-z', '127.0.0.1', '8333']
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  postgres-data:
+  seaweedfs-data:

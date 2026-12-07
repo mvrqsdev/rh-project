@@ -71,6 +71,61 @@ test/
 - **Handlers.** Ficam no `application`, implementam `EventHandler<Evento>` e não conhecem o outbox. A infra os liga como consumidores (`@OnOutboxMessage(topic, { consumer })`) e chama `handle({ topic, payload })`. A entrega é "pelo menos uma vez", então o handler precisa tolerar receber o mesmo evento de novo.
 - **Testes.** O repositório in-memory recebe um `InMemoryOutbox` (`test/events/`), chama `outbox.add(aggregate)` e depois `aggregate.clearEvents()` no save. O teste confere `outbox.messages` e executa o handler com `outbox.deliver(topic, handler)`. O fluxo completo (agregado → save → evento gravado → handler executado) está em `src/core/events/domain-event.spec.ts`.
 
+## Banco de dados (Prisma)
+
+PostgreSQL com [Prisma 7](https://www.prisma.io/docs/orm), pelo driver adapter `@prisma/adapter-pg`. Para subir o banco de dev, veja o [README da raiz](../../README.md#ambiente-de-desenvolvimento).
+
+| Arquivo                                       | O que é                                                                                      |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `prisma/schema.prisma`                        | Modelos do banco                                                                             |
+| `prisma/migrations/`                          | Migrations (commitadas)                                                                      |
+| `prisma7.config.ts`                           | Configuração do CLI. O Prisma 7 não lê o `.env` sozinho: o `dotenv` carrega o `DATABASE_URL` |
+| `src/infra/database/prisma/generated/`        | Prisma Client gerado. Fica fora do git, do ESLint e do Prettier                              |
+| `src/infra/database/prisma/prisma.service.ts` | Cliente do Prisma injetável. O `?schema=` do `DATABASE_URL` escolhe o schema                 |
+
+| Comando                                         | O que faz                                                         |
+| ----------------------------------------------- | ----------------------------------------------------------------- |
+| `npm run db:generate -w server`                 | Gera o Prisma Client. Rode depois de `npm ci` e de mudar o schema |
+| `npm run db:migrate -w server -- --name <nome>` | Cria uma migration a partir do schema e aplica no banco de dev    |
+| `npm run db:deploy -w server`                   | Aplica as migrations pendentes (produção e e2e)                   |
+| `npm run db:studio -w server`                   | Abre o Prisma Studio                                              |
+
+A versão é a **7.x**: a tag `latest` do CLI `prisma` aponta para a 8 (release candidate), que muda o formato das migrations e não tem `generate`. Não suba para a 8 sem planejar a migração.
+
+### Repositórios com Prisma
+
+O exemplo completo é o agregado `Company` (empresa):
+
+| Camada    | Arquivo                                                                 |
+| --------- | ----------------------------------------------------------------------- |
+| Contrato  | `src/domain/companies/application/repositories/companies-repository.ts` |
+| Prisma    | `src/infra/database/prisma/repositories/prisma-companies-repository.ts` |
+| Mapper    | `src/infra/database/prisma/mappers/prisma-company-mapper.ts`            |
+| In-memory | `test/repositories/in-memory-companies-repository.ts`                   |
+| Teste e2e | `test/infra/database/prisma-companies-repository.e2e-spec.ts`           |
+
+- **O Prisma não vaza para o domínio.** Só a infra importa o client gerado. O mapper converte a linha do banco em entidade (`toDomain`) e a entidade nos dados do Prisma (`toPrisma`).
+- **Gravar um agregado passa pelo `AggregateTransaction`** (`src/infra/database/prisma/aggregate-transaction.ts`). Ele abre uma transação interativa (`prisma.$transaction(async (tx) => ...)`), executa a escrita do repositório e grava no outbox os eventos de domínio do agregado, com o id do agregado como `key`. Depois do commit, limpa os eventos do agregado e acorda o relay (`outbox.notify()`). Se qualquer escrita falhar, nada é gravado e os eventos continuam no agregado.
+
+  ```ts
+  async create(company: Company): Promise<void> {
+    await this.aggregateTransaction.run(company, (tx) =>
+      tx.company.create({ data: PrismaCompanyMapper.toPrisma(company) }),
+    );
+  }
+  ```
+
+  Para listas filhas (`WatchedList`), a escrita insere `getNewItems()` e apaga `getRemovedItems()` com o mesmo `tx`. Depois do `run`, chame `commit()` na lista.
+
+- **Registro no `DatabaseModule`:** a implementação Prisma é o provider, e a classe abstrata aponta para ela com `useExisting`. Com `useClass`, a regra `injectable-should-be-provided` do ESLint não enxerga a implementação.
+
+  ```ts
+  PrismaCompaniesRepository,
+  { provide: CompaniesRepository, useExisting: PrismaCompaniesRepository },
+  ```
+
+- **Outbox:** o store PostgreSQL do `@nestjs/outbox` usa o mesmo cliente do Prisma (`fromPrisma`) e guarda as mensagens no schema `nest_outbox`. Fora de produção, ele cria e atualiza esse schema ao subir. Por enquanto o relay está desligado: os eventos só são gravados. O envio (relay, retry, dead letters e e-mail) entra na #14.
+
 ## Project setup
 
 ```bash
@@ -143,7 +198,11 @@ Os dois tipos são `projects` do mesmo `jest.config.ts` (`unit` e `e2e`), e os s
 ### Ambiente dos testes
 
 - Os testes exigem **Node.js 24.9 ou superior** (o mesmo do CI). Os pacotes do Nest são só ESM, e o Jest só os carrega via `require(esm)` a partir dessa versão. Em versões menores, os testes falham com `Must use import to load ES Module`.
-- Os testes não leem o `.env`. O `test/setup-env.ts` sempre define `NODE_ENV=test` e um `DATABASE_URL` de teste, mesmo que o shell já tenha um `DATABASE_URL` exportado. Para apontar os testes para outro banco, defina `TEST_DATABASE_URL`.
+- Os testes não leem o `.env`. O `test/setup-env.ts` sempre define `NODE_ENV=test` e um `DATABASE_URL` de teste, mesmo que o shell já tenha um `DATABASE_URL` exportado.
+- **Os unitários não usam banco.** Os **e2e** precisam do PostgreSQL do docker-compose (`npm run services:up` na raiz) e do Prisma Client gerado (`npm run db:generate -w server`).
+- **Cada execução dos e2e usa um banco próprio.** O `test/e2e/global-setup.ts` cria um banco `rh_e2e_<uuid>` no servidor de testes e aplica as migrations nele. O `test/e2e/global-teardown.ts` apaga esse banco no final. O banco de dev nunca é tocado.
+- O servidor de testes padrão é `postgresql://rh:rh@localhost:5432/rh`, o do docker-compose. Para usar outro, defina `TEST_DATABASE_URL`. O usuário precisa de permissão para criar bancos.
+- Os arquivos e2e rodam em paralelo no mesmo banco: use dados únicos em cada teste (ex.: um CNPJ diferente por teste).
 - **Ao adicionar uma variável obrigatória no `envSchema`**, defina um valor para ela no `test/setup-env.ts`. Sem isso, o e2e falha ao subir o `AppModule`.
 
 ## Deployment

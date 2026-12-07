@@ -8,6 +8,8 @@
   "scripts": {
     "dev:server": "npm run start:dev -w packages/server",
     "dev:web": "npm run dev -w packages/web",
+    "services:up": "docker compose up -d --wait",
+    "services:down": "docker compose down",
     "lint": "npm run lint --workspaces --if-present",
     "lint:fix": "npm run lint:fix --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",

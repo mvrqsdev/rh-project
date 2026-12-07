@@ -36,6 +36,14 @@ const config: Config = {
       ...shared,
       displayName: 'e2e',
       testRegex: 'test/.*\\.e2e-spec\\.ts$',
+      // Banco próprio por execução: criado e migrado no globalSetup, apagado
+      // no globalTeardown, e apontado no DATABASE_URL pelo setup-database.
+      globalSetup: '<rootDir>/test/e2e/global-setup.ts',
+      globalTeardown: '<rootDir>/test/e2e/global-teardown.ts',
+      setupFiles: [
+        ...shared.setupFiles,
+        '<rootDir>/test/e2e/setup-database.ts',
+      ],
     },
   ],
   collectCoverageFrom: [

@@ -41,4 +41,22 @@ describe('envSchema', () => {
   it('rejeita DATABASE_URL que não é URL', () => {
     expect(() => envSchema.parse({ DATABASE_URL: 'não-é-url' })).toThrow();
   });
+
+  it('aceita DATABASE_URL com postgresql:// ou postgres://', () => {
+    for (const url of [
+      'postgresql://rh:rh@localhost:5432/rh?schema=public',
+      'postgres://rh:rh@db.exemplo.com:5432/rh',
+    ]) {
+      expect(envSchema.parse({ DATABASE_URL: url }).DATABASE_URL).toBe(url);
+    }
+  });
+
+  it('rejeita DATABASE_URL que não é do PostgreSQL', () => {
+    for (const url of [
+      'https://www.google.com',
+      'mysql://rh:rh@localhost:3306/rh',
+    ]) {
+      expect(() => envSchema.parse({ DATABASE_URL: url })).toThrow();
+    }
+  });
 });

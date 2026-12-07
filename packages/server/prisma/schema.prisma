@@ -1,0 +1,27 @@
+// Modelo do banco. Depois de alterar: `npm run db:migrate -w server -- --name <nome>`.
+// O client gerado fica em src/infra/database/prisma/generated (fora do git) e
+// só é importado pela infra: o domínio nunca conhece os tipos do Prisma.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/infra/database/prisma/generated"
+  // O server é CommonJS. Imports sem extensão: o Jest (ts-jest) não resolve
+  // `./arquivo.js` para o `.ts` gerado.
+  moduleFormat        = "cjs"
+  importFileExtension = ""
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Company {
+  id        String    @id @db.Uuid
+  name      String
+  /// Só dígitos (14). A validação fica no domínio.
+  cnpj      String    @unique
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime? @map("updated_at")
+
+  @@map("companies")
+}
