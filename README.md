@@ -42,7 +42,7 @@ npm run dev:server
 
 `npm run services:down` desliga os serviços. Os dados ficam em volumes do Docker e voltam no próximo `services:up`. Para apagar tudo, use `docker compose down -v`.
 
-Banco, migrations e o padrão de repositório estão no [README do server](packages/server/README.md#banco-de-dados-prisma).
+Banco, migrations e o padrão de repositório estão no [README do server](packages/server/README.md#banco-de-dados-prisma). Os eventos de domínio e o envio de e-mail (outbox) também estão no [README do server](packages/server/README.md#eventos-e-e-mail-outbox).
 
 ## Comandos
 
@@ -83,7 +83,7 @@ Quando um workspace falha, os outros continuam rodando, e o comando termina com 
 O workflow `.github/workflows/ci.yml` roda em todo Pull Request e em todo push na `main`, com dois jobs:
 
 - **Lint:** gera o Prisma Client, depois `npm run format:check` e `npm run lint`.
-- **Test:** gera o Prisma Client, depois `npm test` e `npm run test:e2e`, com um PostgreSQL como serviço do job.
+- **Test:** gera o Prisma Client, sobe o Mailpit do docker-compose, aplica as migrations do outbox pelo CLI (`outbox:migrate` e `outbox:status`, como no deploy), depois roda `npm test` e `npm run test:e2e`, com um PostgreSQL como serviço do job.
 
 O ruleset da `main` só libera o merge quando:
 

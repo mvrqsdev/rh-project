@@ -1,24 +1,30 @@
 import { envSchema } from './env';
 
 const DATABASE_URL = 'postgresql://user:pass@localhost:5432/db';
+const MAIL = {
+  SMTP_URL: 'smtp://localhost:1025',
+  MAIL_FROM: 'RH <nao-responda@rh.local>',
+};
+// Tudo que o schema exige, para os testes que mudam uma variável só.
+const REQUIRED = { DATABASE_URL, ...MAIL };
 
 describe('envSchema', () => {
   it('aplica os defaults de PORT e NODE_ENV', () => {
-    const env = envSchema.parse({ DATABASE_URL });
+    const env = envSchema.parse(REQUIRED);
 
     expect(env.PORT).toBe(4000);
     expect(env.NODE_ENV).toBe('development');
   });
 
   it('converte PORT de string para número', () => {
-    const env = envSchema.parse({ DATABASE_URL, PORT: '3000' });
+    const env = envSchema.parse({ ...REQUIRED, PORT: '3000' });
 
     expect(env.PORT).toBe(3000);
   });
 
   it('aceita os valores válidos de NODE_ENV', () => {
     for (const NODE_ENV of ['development', 'production', 'test'] as const) {
-      expect(envSchema.parse({ DATABASE_URL, NODE_ENV }).NODE_ENV).toBe(
+      expect(envSchema.parse({ ...REQUIRED, NODE_ENV }).NODE_ENV).toBe(
         NODE_ENV,
       );
     }
@@ -26,20 +32,22 @@ describe('envSchema', () => {
 
   it('rejeita NODE_ENV fora do enum', () => {
     expect(() =>
-      envSchema.parse({ DATABASE_URL, NODE_ENV: 'staging' }),
+      envSchema.parse({ ...REQUIRED, NODE_ENV: 'staging' }),
     ).toThrow();
   });
 
   it('rejeita PORT que não é número', () => {
-    expect(() => envSchema.parse({ DATABASE_URL, PORT: 'abc' })).toThrow();
+    expect(() => envSchema.parse({ ...REQUIRED, PORT: 'abc' })).toThrow();
   });
 
   it('exige DATABASE_URL', () => {
-    expect(() => envSchema.parse({})).toThrow();
+    expect(() => envSchema.parse(MAIL)).toThrow();
   });
 
   it('rejeita DATABASE_URL que não é URL', () => {
-    expect(() => envSchema.parse({ DATABASE_URL: 'não-é-url' })).toThrow();
+    expect(() =>
+      envSchema.parse({ ...MAIL, DATABASE_URL: 'não-é-url' }),
+    ).toThrow();
   });
 
   it('aceita DATABASE_URL com postgresql:// ou postgres://', () => {
@@ -47,7 +55,9 @@ describe('envSchema', () => {
       'postgresql://rh:rh@localhost:5432/rh?schema=public',
       'postgres://rh:rh@db.exemplo.com:5432/rh',
     ]) {
-      expect(envSchema.parse({ DATABASE_URL: url }).DATABASE_URL).toBe(url);
+      expect(envSchema.parse({ ...MAIL, DATABASE_URL: url }).DATABASE_URL).toBe(
+        url,
+      );
     }
   });
 
@@ -56,7 +66,72 @@ describe('envSchema', () => {
       'https://www.google.com',
       'mysql://rh:rh@localhost:3306/rh',
     ]) {
-      expect(() => envSchema.parse({ DATABASE_URL: url })).toThrow();
+      expect(() => envSchema.parse({ ...MAIL, DATABASE_URL: url })).toThrow();
     }
+  });
+
+  describe('e-mail', () => {
+    it('aceita SMTP_URL com smtp:// ou smtps://', () => {
+      for (const url of [
+        'smtp://localhost:1025',
+        'smtp://usuario:s%40nha@email-smtp.sa-east-1.amazonaws.com:587',
+        'smtps://resend:re_123@smtp.resend.com:465',
+      ]) {
+        expect(envSchema.parse({ ...REQUIRED, SMTP_URL: url }).SMTP_URL).toBe(
+          url,
+        );
+      }
+    });
+
+    it('rejeita SMTP_URL de outro protocolo ou sem protocolo', () => {
+      for (const url of [
+        'http://localhost:1025',
+        'localhost:1025',
+        'não-é-url',
+      ]) {
+        expect(() => envSchema.parse({ ...REQUIRED, SMTP_URL: url })).toThrow();
+      }
+    });
+
+    it('aceita MAIL_FROM com nome ou só o endereço', () => {
+      for (const from of [
+        'RH <nao-responda@empresa.com.br>',
+        'nao-responda@empresa.com.br',
+      ]) {
+        expect(
+          envSchema.parse({ ...REQUIRED, MAIL_FROM: from }).MAIL_FROM,
+        ).toBe(from);
+      }
+    });
+
+    it('rejeita MAIL_FROM que não é um endereço', () => {
+      for (const from of ['', 'RH', 'RH <sem-arroba>', 'a@b c@d']) {
+        expect(() =>
+          envSchema.parse({ ...REQUIRED, MAIL_FROM: from }),
+        ).toThrow();
+      }
+    });
+
+    it.each(['SMTP_URL', 'MAIL_FROM'] as const)('exige %s', (name) => {
+      const env: Record<string, string> = { ...REQUIRED };
+      delete env[name];
+
+      expect(() => envSchema.parse(env)).toThrow();
+    });
+  });
+
+  describe('outbox', () => {
+    it('liga o relay por padrão', () => {
+      expect(envSchema.parse(REQUIRED).OUTBOX_RELAY).toBe('on');
+    });
+
+    it('aceita on e off, e rejeita outros valores', () => {
+      expect(
+        envSchema.parse({ ...REQUIRED, OUTBOX_RELAY: 'off' }).OUTBOX_RELAY,
+      ).toBe('off');
+      expect(() =>
+        envSchema.parse({ ...REQUIRED, OUTBOX_RELAY: 'false' }),
+      ).toThrow();
+    });
   });
 });

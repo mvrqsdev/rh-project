@@ -85,6 +85,20 @@ jobs:
       - name: Gerar o Prisma Client
         run: npm run db:generate -w server
 
+      # SMTP dos e2e: o e2e do e-mail envia de verdade para o Mailpit.
+      - name: Subir o Mailpit (SMTP)
+        run: docker compose up -d --wait mailpit
+
+      # Migrations do outbox (schema `nest_outbox`) pelo CLI, como no deploy:
+      # em produção o server não cria o schema sozinho. O `status` sai com
+      # erro se alguma migration ficar pendente.
+      - name: Migrations do outbox (fluxo do deploy)
+        env:
+          DATABASE_URL: postgresql://rh:rh@localhost:5432/rh
+        run: |
+          npm run outbox:migrate -w server
+          npm run outbox:status -w server
+
       # Roda o script `test` de cada workspace que tiver um. Workspace sem
       # script `test` é pulado sem aviso (`--if-present`): ao criar um app
       # novo, adicione o script para ele entrar no CI.

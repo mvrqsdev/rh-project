@@ -8,6 +8,10 @@ async function bootstrap() {
   const configService = app.get(EnvService);
   const port = configService.get('PORT');
 
+  // No SIGTERM, o relay do outbox para de buscar mensagens, termina as
+  // entregas em andamento e libera os leases das que ainda não começou (outra
+  // instância assume na hora). O pool do SMTP também fecha.
+  app.enableShutdownHooks();
   app.enableCors();
   app.set('trust proxy', 1);
 

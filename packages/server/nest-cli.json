@@ -4,6 +4,7 @@
   "entryFile": "infra/main",
   "sourceRoot": "src",
   "compilerOptions": {
+    "assets": ["infra/mail/templates/**/*"],
     "watchAssets": true,
     "deleteOutDir": true
   }
