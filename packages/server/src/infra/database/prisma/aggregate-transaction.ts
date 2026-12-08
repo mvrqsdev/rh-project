@@ -16,7 +16,9 @@ export type PrismaTransaction = Prisma.TransactionClient;
 // Os eventos vão para o outbox (`@nestjs/outbox`) com o id do agregado como
 // `key`, o que mantém a ordem de entrega dos eventos de um mesmo agregado. Se
 // a transação falhar, nada é gravado e os eventos continuam no agregado.
-// Depois do commit, os eventos saem do agregado e o relay é acordado.
+// Depois do commit, os eventos gravados saem do agregado e o relay é acordado.
+// Um evento que o agregado gerar durante o save (sem esperar o save terminar)
+// não entra nesta transação: fica no agregado para o próximo save.
 @Injectable()
 export class AggregateTransaction {
   constructor(
@@ -28,7 +30,8 @@ export class AggregateTransaction {
     aggregate: AggregateRoot<unknown>,
     write: (tx: PrismaTransaction) => Promise<unknown>,
   ): Promise<void> {
-    const events = aggregate.domainEvents;
+    // Cópia: os eventos gerados a partir daqui ficam para o próximo save.
+    const events = [...aggregate.domainEvents];
 
     // A forma interativa (callback): a forma em array não funciona com o outbox.
     await this.prisma.$transaction(async (tx) => {
@@ -47,7 +50,7 @@ export class AggregateTransaction {
     });
 
     if (events.length > 0) {
-      aggregate.clearEvents();
+      aggregate.clearEvents(events);
       this.outbox.notify();
     }
   }
