@@ -90,6 +90,14 @@ describe('PrismaCompaniesRepository (e2e)', () => {
     expect(found?.updatedAt).toEqual(company.updatedAt);
   });
 
+  // O InMemoryCompaniesRepository imita este comportamento.
+  it('rejeita o save de uma empresa que não existe', async () => {
+    const company = Company.create({ name: 'Acme Ltda', cnpj: uniqueCnpj() });
+
+    await expect(repository.save(company)).rejects.toThrow();
+    expect(await repository.findById(company.id.toString())).toBeNull();
+  });
+
   it('grava os eventos do agregado no outbox e limpa o agregado', async () => {
     const company = CompanyWithEvent.make(uniqueCnpj());
     const id = company.id.toString();
