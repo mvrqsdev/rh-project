@@ -36,6 +36,11 @@ jobs:
       - name: Instalar dependências
         run: npm ci
 
+      # Server e web importam o `dist` do `@rh/contracts` (fora do git): sem o
+      # build, o lint (com tipos) e os testes não acham o pacote.
+      - name: Buildar @rh/contracts
+        run: npm run build -w @rh/contracts
+
       - name: Verificar formatação (Prettier)
         run: npm run format:check
 
@@ -59,6 +64,11 @@ jobs:
 
       - name: Instalar dependências
         run: npm ci
+
+      # Server e web importam o `dist` do `@rh/contracts` (fora do git): sem o
+      # build, o lint (com tipos) e os testes não acham o pacote.
+      - name: Buildar @rh/contracts
+        run: npm run build -w @rh/contracts
 
       # Roda o script `test` de cada workspace que tiver um. Workspace sem
       # script `test` é pulado sem aviso (`--if-present`): ao criar um app

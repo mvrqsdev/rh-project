@@ -1,0 +1,34 @@
+{
+  "name": "@rh/contracts",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Contratos da API (schemas Zod e tipos) compartilhados entre server e web.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "build:watch": "tsc -p tsconfig.build.json --watch",
+    "prepare": "npm run build",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "test": "vitest run",
+    "test:cov": "vitest run --coverage"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@rh/eslint-config": "*",
+    "@vitest/coverage-v8": "^5.1.1",
+    "vitest": "^5.1.1"
+  }
+}

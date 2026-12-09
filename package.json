@@ -8,6 +8,8 @@
   "scripts": {
     "dev:server": "npm run start:dev -w packages/server",
     "dev:web": "npm run dev -w packages/web",
+    "build:contracts": "npm run build -w @rh/contracts",
+    "dev:contracts": "npm run build:watch -w @rh/contracts",
     "lint": "npm run lint --workspaces --if-present",
     "lint:fix": "npm run lint:fix --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",

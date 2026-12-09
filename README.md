@@ -2,11 +2,12 @@
 
 Monorepo do projeto, organizado com [npm workspaces](https://docs.npmjs.com/cli/using-npm/workspaces).
 
-| Workspace                | Pacote              | O que é                                      |
-| ------------------------ | ------------------- | -------------------------------------------- |
-| `packages/server`        | `server`            | API em NestJS.                               |
-| `packages/web`           | `web`               | Frontend em Next.js.                         |
-| `packages/eslint-config` | `@rh/eslint-config` | Presets de ESLint compartilhados pelos apps. |
+| Workspace                | Pacote              | O que é                                                    |
+| ------------------------ | ------------------- | ---------------------------------------------------------- |
+| `packages/server`        | `server`            | API em NestJS.                                             |
+| `packages/web`           | `web`               | Frontend em Next.js.                                       |
+| `packages/eslint-config` | `@rh/eslint-config` | Presets de ESLint compartilhados pelos apps.               |
+| `packages/contracts`     | `@rh/contracts`     | Contratos da API (schemas Zod e tipos) entre server e web. |
 
 ## Requisitos
 
@@ -17,21 +18,25 @@ Monorepo do projeto, organizado com [npm workspaces](https://docs.npmjs.com/cli/
 npm ci
 ```
 
+O `npm ci` também compila o `@rh/contracts` (script `prepare`), que o server e o web importam.
+
 ## Comandos
 
 Todos rodam a partir da raiz. Os comandos de lint e de teste rodam o script de mesmo nome em cada workspace que o tiver.
 
-| Comando                | O que faz                                            |
-| ---------------------- | ---------------------------------------------------- |
-| `npm run dev:server`   | Sobe o server em modo watch.                         |
-| `npm run dev:web`      | Sobe o web em modo de desenvolvimento.               |
-| `npm run lint`         | Roda o ESLint em todos os workspaces.                |
-| `npm run lint:fix`     | Roda o ESLint e aplica as correções automáticas.     |
-| `npm run format`       | Formata o repositório inteiro com o Prettier.        |
-| `npm run format:check` | Verifica a formatação sem alterar nada.              |
-| `npm test`             | Roda os testes de todos os workspaces.               |
-| `npm run test:e2e`     | Roda os testes e2e (hoje, só o server tem).          |
-| `npm run test:cov`     | Roda os testes e gera a cobertura de cada workspace. |
+| Comando                   | O que faz                                            |
+| ------------------------- | ---------------------------------------------------- |
+| `npm run dev:server`      | Sobe o server em modo watch.                         |
+| `npm run dev:web`         | Sobe o web em modo de desenvolvimento.               |
+| `npm run build:contracts` | Compila o `@rh/contracts` para `dist/`.              |
+| `npm run dev:contracts`   | Recompila o `@rh/contracts` a cada alteração.        |
+| `npm run lint`            | Roda o ESLint em todos os workspaces.                |
+| `npm run lint:fix`        | Roda o ESLint e aplica as correções automáticas.     |
+| `npm run format`          | Formata o repositório inteiro com o Prettier.        |
+| `npm run format:check`    | Verifica a formatação sem alterar nada.              |
+| `npm test`                | Roda os testes de todos os workspaces.               |
+| `npm run test:e2e`        | Roda os testes e2e (hoje, só o server tem).          |
+| `npm run test:cov`        | Roda os testes e gera a cobertura de cada workspace. |
 
 Para rodar um workspace só, use `-w`: `npm test -w server`, `npm test -w web`, `npm test -w @rh/eslint-config`.
 
@@ -44,17 +49,22 @@ Cada workspace usa o runner que combina com a sua stack. Como rodar e como escre
 | `server`        | Jest + ts-jest                | `src/**/*.spec.ts` (unitários) e `test/*.e2e-spec.ts` (e2e) | [README do server](packages/server/README.md#testes)        |
 | `web`           | Vitest + Testing Library      | `*.test.ts(x)` ao lado do arquivo testado                   | [README do web](packages/web/README.md#testes)              |
 | `eslint-config` | `node --test` + API do ESLint | `test/presets.test.mjs`, com um fixture por preset          | [README do eslint-config](packages/eslint-config/README.md) |
+| `contracts`     | Vitest                        | `src/**/*.test.ts`, ao lado do contrato                     | [README do contracts](packages/contracts/README.md)         |
 
 Quando um workspace falha, os outros continuam rodando, e o comando termina com erro no final. Assim, o log mostra todas as falhas de uma vez.
 
 **Ao criar um workspace novo**, adicione um script `test` no `package.json` dele. Sem esse script, o workspace fica fora do `npm test` da raiz e do CI, e nenhum aviso aparece.
 
+## Contratos da API
+
+O formato de cada requisição e resposta fica no `@rh/contracts`: um schema Zod e o tipo inferido dele. O web valida com o schema. O server usa um DTO class-validator que faz `implements` do tipo, com um teste de paridade entre os dois. Veja o [README do contracts](packages/contracts/README.md).
+
 ## CI e regras de merge
 
 O workflow `.github/workflows/ci.yml` roda em todo Pull Request e em todo push na `main`, com dois jobs:
 
-- **Lint:** `npm run format:check` e `npm run lint`.
-- **Test:** `npm test` e `npm run test:e2e`.
+- **Lint:** compila o `@rh/contracts`, depois `npm run format:check` e `npm run lint`.
+- **Test:** compila o `@rh/contracts`, depois `npm test` e `npm run test:e2e`.
 
 O ruleset da `main` só libera o merge quando:
 
@@ -65,6 +75,6 @@ O merge é sempre por squash.
 
 ## Contribuindo
 
-- As mensagens de commit seguem o [Conventional Commits](https://www.conventionalcommits.org/pt-br), validado pelo commitlint no hook do husky. Exemplo: `feat(server): adiciona módulo de candidatos`. Escopos sugeridos: `server`, `web`, `mobile`, `eslint-config`, `deps`, `ci`, `repo`.
+- As mensagens de commit seguem o [Conventional Commits](https://www.conventionalcommits.org/pt-br), validado pelo commitlint no hook do husky. Exemplo: `feat(server): adiciona módulo de candidatos`. Escopos sugeridos: `server`, `web`, `mobile`, `contracts`, `eslint-config`, `deps`, `ci`, `repo`.
 - Toda PR usa o template em `.github/pull_request_template.md` e referencia a issue que resolve (`Closes #N`).
 - Toda PR que muda comportamento vem com testes.
