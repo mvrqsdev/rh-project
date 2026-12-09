@@ -11,7 +11,7 @@ import { Test } from '@nestjs/testing';
 import type { DomainEvent } from '../../core/events/domain-event';
 import type { Email } from '../../domain/shared/application/email/emails';
 import { deliverToHandler } from '../events/outbox-delivery';
-import { MAIL_TEMPLATES_DIR } from './email.module';
+import { MAIL_TEMPLATES_DIR } from './mail-templates-dir';
 import { MailerEmailSender } from './mailer-email-sender';
 import { TestEmailMail } from './mails/test-email.mail';
 
