@@ -29,7 +29,7 @@ O `docker-compose.yml` da raiz sobe os serviços que o server usa:
 | Mailpit    | Captura os e-mails enviados em dev       | SMTP em `localhost:1025`, caixa em http://localhost:8025      |
 | SeaweedFS  | Storage compatível com S3 (bucket local) | `http://localhost:8333` (chave `rh`, segredo `rh-secret-dev`) |
 
-As credenciais são só de desenvolvimento. O SeaweedFS substitui o MinIO, que deixou de publicar imagem Docker pública.
+As credenciais são só de desenvolvimento. O SeaweedFS substitui o MinIO, que deixou de publicar imagem Docker pública. Ele cria o bucket no primeiro upload, e nenhum arquivo é lido sem credencial ou URL assinada.
 
 Primeira vez:
 
@@ -44,7 +44,8 @@ npm run dev:server
 
 `npm run services:down` desliga os serviços. Os dados ficam em volumes do Docker e voltam no próximo `services:up`. Para apagar tudo, use `docker compose down -v`.
 
-Banco, migrations e o padrão de repositório estão no [README do server](packages/server/README.md#banco-de-dados-prisma). Os eventos de domínio e o envio de e-mail (outbox) também estão no [README do server](packages/server/README.md#eventos-e-e-mail-outbox).
+Banco, migrations e o padrão de repositório estão no [README do server](packages/server/README.md#banco-de-dados-prisma). Os eventos de domínio e o envio de e-mail (outbox) também estão no [README do server](packages/server/README.md#eventos-e-e-mail-outbox), assim como o storage de arquivos (S3/R2) ([armazenamento](packages/server/README.md#armazenamento-de-arquivos-s3)).
+
 O `npm ci` também compila o `@rh/contracts` (script `prepare`), que o server e o web importam.
 
 ## Comandos
@@ -91,7 +92,7 @@ O formato de cada requisição e resposta fica no `@rh/contracts`: um schema Zod
 O workflow `.github/workflows/ci.yml` roda em todo Pull Request e em todo push na `main`, com dois jobs:
 
 - **Lint:** gera o Prisma Client e compila o `@rh/contracts`, depois `npm run format:check` e `npm run lint`.
-- **Test:** gera o Prisma Client, compila o `@rh/contracts`, sobe o Mailpit do docker-compose, aplica as migrations do outbox pelo CLI (`outbox:migrate` e `outbox:status`, como no deploy), depois roda `npm test` e `npm run test:e2e`, com um PostgreSQL como serviço do job.
+- **Test:** gera o Prisma Client, compila o `@rh/contracts`, sobe o Mailpit e o SeaweedFS do docker-compose, aplica as migrations do outbox pelo CLI (`outbox:migrate` e `outbox:status`, como no deploy), depois roda `npm test` e `npm run test:e2e`, com um PostgreSQL como serviço do job.
 
 O ruleset da `main` só libera o merge quando:
 

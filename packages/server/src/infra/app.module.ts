@@ -8,6 +8,7 @@ import { EnvModule } from './env/env.module';
 import { EventsModule } from './events/events.module';
 import { HttpModule } from './http/http.module';
 import { EmailModule } from './mail/email.module';
+import { FileStorageModule } from './storage/file-storage.module';
 
 @Module({
   imports: [
@@ -23,6 +24,7 @@ import { EmailModule } from './mail/email.module';
     EventsModule,
     DatabaseModule,
     EmailModule,
+    FileStorageModule,
     // Antes do HttpModule: o guard global de autenticação vale para todas as rotas.
     AuthModule,
     HttpModule,
