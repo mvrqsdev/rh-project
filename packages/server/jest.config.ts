@@ -44,6 +44,10 @@ const config: Config = {
         ...shared.setupFiles,
         '<rootDir>/test/e2e/setup-database.ts',
       ],
+      // Subir o AppModule no `beforeAll` passa dos 5s padrão quando o cache
+      // do ts-jest está frio (a primeira execução depois do `npm ci`, e todo
+      // CI): todos os e2e falhavam por timeout do hook.
+      testTimeout: 30_000,
     },
   ],
   collectCoverageFrom: [
