@@ -134,14 +134,18 @@ export class CompaniesController {
 
   /**
    * Multipart, com o arquivo no campo `logo`: PNG, JPG ou WebP, até 2 MB. O
-   * arquivo fica em memória (o multer para de ler no limite) e a logo
-   * anterior é apagada do storage.
+   * arquivo fica em memória (o multer para de ler no limite), campos de texto
+   * são recusados (400) e a logo anterior é apagada do storage.
    */
   @Put(':id/logo')
   @HttpCode(HttpStatus.OK)
   @UseFilters(LogoTooLargeFilter)
   @UseInterceptors(
-    FileInterceptor('logo', { limits: { fileSize: MAX_LOGO_BYTES, files: 1 } }),
+    FileInterceptor('logo', {
+      // Só o arquivo: nenhum campo de texto (o busboy guardaria até 1 MiB
+      // de cada um em memória).
+      limits: { fileSize: MAX_LOGO_BYTES, files: 1, fields: 0 },
+    }),
   )
   async uploadLogo(
     @Param('id') companyId: string,

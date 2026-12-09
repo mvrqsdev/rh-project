@@ -178,6 +178,9 @@ describe('Empresas (e2e)', () => {
       const response = await asAdmin('post', '/companies')
         .send({ name: 'Outra', cnpj: company.cnpj })
         .expect(409);
+      await asAdmin('post', '/companies')
+        .send({ name: 'Outra', cnpj: masked(company.cnpj) })
+        .expect(409);
 
       expect(response.body.message).toContain('Já existe uma empresa');
     });
@@ -383,6 +386,17 @@ describe('Empresas (e2e)', () => {
         fileWith(PNG_SIGNATURE, MAX_COMPANY_LOGO_BYTES),
         { contentType: 'image/png', filename: 'logo.png' },
       ).expect(200);
+    });
+
+    it('400 para campo de texto junto com o arquivo', async () => {
+      const company = await givenCompany();
+
+      await uploadLogo(company.id, fileWith(PNG_SIGNATURE), {
+        contentType: 'image/png',
+        filename: 'logo.png',
+      })
+        .field('extra', 'x')
+        .expect(400);
     });
 
     it('400 sem arquivo e 404 para empresa que não existe', async () => {
