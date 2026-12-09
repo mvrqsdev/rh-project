@@ -11,7 +11,16 @@ export default {
     'scope-enum': [
       1,
       'always',
-      ['server', 'web', 'mobile', 'eslint-config', 'deps', 'ci', 'repo'],
+      [
+        'server',
+        'web',
+        'mobile',
+        'contracts',
+        'eslint-config',
+        'deps',
+        'ci',
+        'repo',
+      ],
     ],
   },
 };
