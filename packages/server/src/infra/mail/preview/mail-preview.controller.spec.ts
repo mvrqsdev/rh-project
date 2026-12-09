@@ -5,7 +5,7 @@ import {
   MailModule,
 } from '@nestjs/mail';
 import { Test } from '@nestjs/testing';
-import { MAIL_TEMPLATES_DIR } from '../email.module';
+import { MAIL_TEMPLATES_DIR } from '../mail-templates-dir';
 import { MAILS } from '../mails';
 import { MailPreviewController } from './mail-preview.controller';
 
