@@ -162,6 +162,26 @@ O mesmo código atende os três provedores: só o `.env` muda.
 - Em dev, o SeaweedFS cria o bucket no primeiro upload.
 - Se o seu `.env` é anterior ao storage, copie para ele as variáveis `S3_*` do `.env.example`. Sem elas, o server não sobe.
 
+## Empresas
+
+Os services do cadastro de empresas (#20) ficam em `src/domain/companies/application/services/`:
+
+| Service                      | O que faz                                                                      |
+| ---------------------------- | ------------------------------------------------------------------------------ |
+| `CreateCompanyService`       | Cria a empresa, ativa e sem logo. CNPJ inválido ou já cadastrado é recusado.   |
+| `EditCompanyService`         | Troca nome e CNPJ, com as mesmas validações.                                   |
+| `ChangeCompanyStatusService` | Ativa ou desativa. Empresa não é excluída.                                     |
+| `GetCompanyService`          | Busca pelo id.                                                                 |
+| `ListCompaniesService`       | Lista paginada (20 por página, até 100), filtrando por parte do nome e status. |
+| `UploadCompanyLogoService`   | Grava a logo no storage e apaga a anterior.                                    |
+
+- **CNPJ** (value object `Cnpj`): aceita o numérico e o **alfanumérico** que a Receita emite desde julho de 2026 (12 caracteres de letras e números, mais 2 dígitos verificadores numéricos). Fica guardado sem pontuação e em maiúsculas; `cnpj.formatted` devolve `12.ABC.345/01DE-35`.
+- **Logo:** PNG, JPG ou WebP, até 2 MB. O tipo é conferido pelo conteúdo do arquivo, não só pelo `content-type` enviado. Cada envio vai para uma chave nova (`companies/<id>/logo-<uuid>.<ext>`), e a anterior só é apagada depois que a empresa foi salva com a nova.
+- **Ordem alfabética:** a coluna `companies.name` usa a collation `pt-BR-x-icu`, então maiúsculas e acentos não mudam a ordem ("alfa", "Árvore", "Bravo"). Ela precisa do PostgreSQL com ICU, como as imagens oficiais e os serviços gerenciados.
+- **Alterações simultâneas:** o `PrismaCompaniesRepository` só grava se a empresa não mudou desde que foi lida (travamento otimista pelo `updated_at`). Se mudou, o save é recusado com `ConcurrentUpdateError` (409), em vez de sobrescrever a outra alteração (ex.: uma edição regravando a logo antiga depois de uma troca de logo). Um CNPJ repetido, mesmo numa corrida entre dois cadastros, vira `CompanyAlreadyExistsError` (409).
+- **Busca por nome:** literal. `%` e `_` não funcionam como curingas.
+- As rotas (`@AdminOnly()`) e a URL assinada da logo na resposta entram com os contratos da API (#11).
+
 ## Project setup
 
 ```bash

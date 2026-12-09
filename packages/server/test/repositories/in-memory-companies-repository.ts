@@ -1,11 +1,17 @@
-import type { CompaniesRepository } from '../../src/domain/companies/application/repositories/companies-repository';
+import type { Paginated } from '../../src/core/repositories/pagination-params';
+import type {
+  CompaniesRepository,
+  FindManyCompaniesParams,
+} from '../../src/domain/companies/application/repositories/companies-repository';
+import { CompanyAlreadyExistsError } from '../../src/domain/companies/application/services/errors/company-already-exists-error';
 import type { Company } from '../../src/domain/companies/enterprise/entities/company';
 import { InMemoryOutbox } from '../events/in-memory-outbox';
 
 // Substituto do PrismaCompaniesRepository nos testes unitários dos services.
 // Como o repositório real, grava os eventos do agregado no outbox ao salvar e
 // depois limpa os eventos do agregado. Também falha onde o banco falharia:
-// `create` com id ou CNPJ repetido e `save` de uma empresa que não existe.
+// `create` com id repetido, CNPJ de outra empresa (`CompanyAlreadyExistsError`)
+// e `save` de uma empresa que não existe.
 // Assim um teste unitário não passa num caso que quebra em produção.
 export class InMemoryCompaniesRepository implements CompaniesRepository {
   readonly items: Company[] = [];
@@ -18,15 +24,45 @@ export class InMemoryCompaniesRepository implements CompaniesRepository {
     );
   }
 
-  create(company: Company): Promise<void> {
-    const duplicate = this.items.find(
-      (item) => item.id.equals(company.id) || item.cnpj === company.cnpj,
+  findByCnpj(cnpj: string): Promise<Company | null> {
+    return Promise.resolve(
+      this.items.find((item) => item.cnpj.value === cnpj) ?? null,
     );
-    if (duplicate) {
+  }
+
+  findMany({
+    page,
+    perPage,
+    name,
+    isActive,
+  }: FindManyCompaniesParams): Promise<Paginated<Company>> {
+    const matching = this.items
+      .filter(
+        (item) =>
+          (!name || item.name.toLowerCase().includes(name.toLowerCase())) &&
+          (isActive === undefined || item.isActive === isActive),
+      )
+      .sort(
+        (a, b) =>
+          a.name.localeCompare(b.name, 'pt-BR') ||
+          a.id.toString().localeCompare(b.id.toString()),
+      );
+
+    return Promise.resolve({
+      items: matching.slice((page - 1) * perPage, page * perPage),
+      total: matching.length,
+    });
+  }
+
+  create(company: Company): Promise<void> {
+    if (this.items.some((item) => item.id.equals(company.id))) {
       return Promise.reject(
-        new Error(
-          `Empresa duplicada (id ${company.id.toString()} ou CNPJ ${company.cnpj}).`,
-        ),
+        new Error(`Empresa ${company.id.toString()} já existe.`),
+      );
+    }
+    if (this.cnpjTakenByAnother(company)) {
+      return Promise.reject(
+        new CompanyAlreadyExistsError(company.cnpj.formatted),
       );
     }
 
@@ -45,9 +81,22 @@ export class InMemoryCompaniesRepository implements CompaniesRepository {
       );
     }
 
+    if (this.cnpjTakenByAnother(company)) {
+      return Promise.reject(
+        new CompanyAlreadyExistsError(company.cnpj.formatted),
+      );
+    }
+
     this.items[index] = company;
     this.commit(company);
     return Promise.resolve();
+  }
+
+  private cnpjTakenByAnother(company: Company): boolean {
+    return this.items.some(
+      (item) =>
+        !item.id.equals(company.id) && item.cnpj.value === company.cnpj.value,
+    );
   }
 
   private commit(company: Company): void {

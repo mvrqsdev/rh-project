@@ -3,8 +3,8 @@
 // só é importado pela infra: o domínio nunca conhece os tipos do Prisma.
 
 generator client {
-  provider     = "prisma-client"
-  output       = "../src/infra/database/prisma/generated"
+  provider            = "prisma-client"
+  output              = "../src/infra/database/prisma/generated"
   // O server é CommonJS. Imports sem extensão: o Jest (ts-jest) não resolve
   // `./arquivo.js` para o `.ts` gerado.
   moduleFormat        = "cjs"
@@ -18,10 +18,16 @@ datasource db {
 model Company {
   id        String    @id @db.Uuid
   name      String
-  /// Só dígitos (14). A validação fica no domínio.
+  /// Sem pontuação, em maiúsculas (14 caracteres; alfanumérico desde jul/2026).
+  /// A validação fica no domínio (value object Cnpj).
   cnpj      String    @unique
+  /// Chave da logo no storage privado. Nula sem logo.
+  logoKey   String?   @map("logo_key")
+  /// Empresa não é excluída, só desativada.
+  isActive  Boolean   @default(true) @map("is_active")
   createdAt DateTime  @default(now()) @map("created_at")
   updatedAt DateTime? @map("updated_at")
 
+  @@index([name])
   @@map("companies")
 }
