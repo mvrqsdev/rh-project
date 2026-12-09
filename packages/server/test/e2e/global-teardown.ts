@@ -6,9 +6,16 @@ export default async function globalTeardown(): Promise<void> {
   const url = process.env.E2E_DATABASE_URL;
   if (!url) return;
 
-  const database = new URL(url).pathname.slice(1);
+  await dropDatabase(testDatabaseUrl(), new URL(url).pathname.slice(1));
+}
+
+/** Apaga `database` do servidor de `serverUrl`. Também usado pelo globalSetup. */
+export async function dropDatabase(
+  serverUrl: string,
+  database: string,
+): Promise<void> {
   const admin = new Client({
-    connectionString: withDatabase(testDatabaseUrl(), 'postgres'),
+    connectionString: withDatabase(serverUrl, 'postgres'),
   });
   await admin.connect();
   try {
