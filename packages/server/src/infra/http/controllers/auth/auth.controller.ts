@@ -15,7 +15,7 @@ import {
   UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
-import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
+import { SkipThrottle, Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import type { SessionResponse } from '@rh/contracts';
 import { AuthenticateUserService } from '../../../../domain/users/application/services/authenticate-user.service';
 import type { User } from '../../../../domain/users/enterprise/entities/user';
@@ -41,6 +41,7 @@ export class AuthController {
    */
   @Public()
   @UseGuards(ThrottlerGuard)
+  @SkipThrottle({ email: true })
   @Post('login')
   @HttpCode(HttpStatus.OK)
   async login(@Body() body: SignInDto): Promise<SessionResponse> {
@@ -76,6 +77,7 @@ export class AuthController {
   /**
    * Sempre 202, na hora, exista o e-mail ou não: nem a resposta nem o tempo
    * dela revelam quem tem conta. O link sai pelo outbox, em segundo plano.
+   * Limite por IP e por e-mail (3 por hora), exista a conta ou não.
    */
   @Public()
   @UseGuards(ThrottlerGuard)
@@ -92,6 +94,7 @@ export class AuthController {
    */
   @Public()
   @UseGuards(ThrottlerGuard)
+  @SkipThrottle({ email: true })
   @Post('reset-password')
   @HttpCode(HttpStatus.NO_CONTENT)
   async resetPassword(@Body() body: ResetPasswordDto): Promise<void> {
