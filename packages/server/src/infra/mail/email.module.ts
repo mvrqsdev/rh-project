@@ -1,17 +1,13 @@
-import { join } from 'node:path';
 import { Module } from '@nestjs/common';
 import { ConditionalModule } from '@nestjs/config';
 import { FileTemplateEngine, MailModule, SmtpTransport } from '@nestjs/mail';
 import { EmailSender } from '../../domain/shared/application/email/email-sender';
 import { EnvModule } from '../env/env.module';
 import { EnvService } from '../env/env.service';
+import { MAIL_TEMPLATES_DIR } from './mail-templates-dir';
 import { MailerEmailSender } from './mailer-email-sender';
 import { TestEmailMail } from './mails/test-email.mail';
 import { MailPreviewModule } from './preview/mail-preview.module';
-
-// Templates em `templates/`, copiados para o `dist` pelo nest-cli.json
-// (`assets`). `layout.pt-BR.html` envolve todo e-mail (`{{{ body }}}`).
-export const MAIL_TEMPLATES_DIR = join(__dirname, 'templates');
 
 @Module({
   imports: [
