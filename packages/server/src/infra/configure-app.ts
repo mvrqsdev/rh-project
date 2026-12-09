@@ -1,3 +1,4 @@
+import { ValidationPipe } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { EnvService } from './env/env.service';
 
@@ -11,6 +12,13 @@ export function configureApp(app: NestExpressApplication): void {
   // Recusa POST, PUT, PATCH e DELETE vindos de outra origem que não o web
   // (CSRF), em cima do SameSite=Lax do cookie de sessão.
   app.enableCsrfProtection({ trustedOrigins: [webUrl] });
+  // Valida o corpo pelos DTOs. `whitelist` descarta os campos fora do DTO,
+  // como o schema Zod do contrato faz no web: os dois aceitam o mesmo (veja
+  // `test/contracts/dto-parity.ts`). `forbidUnknownValues` (o padrão do
+  // class-validator) recusa corpos que não são objeto.
+  app.useGlobalPipes(
+    new ValidationPipe({ whitelist: true, forbidUnknownValues: true }),
+  );
   // Atrás de um proxy (load balancer): `request.ip` é o IP do cliente.
   app.set('trust proxy', 1);
 }

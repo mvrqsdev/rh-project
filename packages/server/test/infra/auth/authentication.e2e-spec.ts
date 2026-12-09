@@ -7,9 +7,7 @@ import {
   Post,
 } from '@nestjs/common';
 import {
-  CurrentUser,
   PasswordHasher as AuthenticationPasswordHasher,
-  PasswordResetService,
   SessionService,
 } from '@nestjs/authentication';
 import { authenticationStoreContract } from '@nestjs/authentication/testing';
@@ -17,11 +15,10 @@ import { InMemoryMailTransport, MailTransport } from '@nestjs/mail';
 import { OutboxRelay } from '@nestjs/outbox';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
+import { sessionResponseSchema } from '@rh/contracts';
 import request from 'supertest';
 import { UsersRepository } from '../../../src/domain/users/application/repositories/users-repository';
-import { AuthenticateUserService } from '../../../src/domain/users/application/services/authenticate-user.service';
 import { CreateInitialAdminService } from '../../../src/domain/users/application/services/create-initial-admin.service';
-import { InvalidCredentialsError } from '../../../src/domain/users/application/services/errors/invalid-credentials-error';
 import { User } from '../../../src/domain/users/enterprise/entities/user';
 import { AppModule } from '../../../src/infra/app.module';
 import { AdminOnly } from '../../../src/infra/auth/admin.guard';
@@ -33,18 +30,12 @@ import { configureApp } from '../../../src/infra/configure-app';
 import { PrismaService } from '../../../src/infra/database/prisma/prisma.service';
 import { PasswordResetMail } from '../../../src/infra/mail/mails/password-reset.mail';
 
-// Rotas só de teste: os controllers de login, logout e reset entram quando
-// os contratos da API (#11) existirem. Até lá, o login é o
-// `AuthenticateUserService` + `SessionService.create()`.
+// Rotas só de teste, para o que as rotas de /auth não cobrem: o guard de
+// admin e um POST qualquer com sessão (CSRF).
 // Registrado no ProtectedModule, logo abaixo (a regra só olha `src/`).
 // eslint-disable-next-line @darraghor/nestjs-typed/injectable-should-be-provided
 @Controller('tests/auth')
 class ProtectedController {
-  @Get('me')
-  me(@CurrentUser() user: User) {
-    return { email: user.email };
-  }
-
   @AdminOnly()
   @Get('admin')
   admin() {
@@ -61,9 +52,31 @@ class ProtectedController {
 class ProtectedModule {}
 
 const WEB_URL = 'http://localhost:3000';
+const INVALID_CREDENTIALS = 'E-mail ou senha inválidos.';
 
 function uniqueEmail(): string {
   return `e2e-${randomUUID()}@rh.test`;
+}
+
+let ipCounter = 0;
+
+/**
+ * Um IP novo para o rate limiting (`X-Forwarded-For`, com `trust proxy`):
+ * cada teste conta as próprias tentativas, sem esbarrar no limite dos outros.
+ */
+function freshIp(): string {
+  ipCounter++;
+  return `10.${(ipCounter >> 16) & 255}.${(ipCounter >> 8) & 255}.${ipCounter & 255}`;
+}
+
+/** O par `nome=valor` do cookie de sessão gravado pela resposta. */
+function sessionCookieFrom(response: request.Response): string | undefined {
+  const setCookie = ([] as string[]).concat(
+    response.headers['set-cookie'] ?? [],
+  );
+  return setCookie
+    .find((cookie) => cookie.startsWith('__Host-sid='))
+    ?.split(';')[0];
 }
 
 describe('Autenticação (e2e)', () => {
@@ -71,7 +84,6 @@ describe('Autenticação (e2e)', () => {
   let app: INestApplication | undefined;
   let users: UsersRepository;
   let sessions: SessionService;
-  let passwordReset: PasswordResetService;
   let hasher: AuthenticationPasswordHasher;
   let relay: OutboxRelay;
   let store: PrismaAuthenticationStore;
@@ -95,7 +107,6 @@ describe('Autenticação (e2e)', () => {
 
     users = moduleRef.get(UsersRepository);
     sessions = moduleRef.get(SessionService);
-    passwordReset = moduleRef.get(PasswordResetService);
     hasher = moduleRef.get(AuthenticationPasswordHasher);
     relay = moduleRef.get(OutboxRelay);
     store = moduleRef.get(PrismaAuthenticationStore);
@@ -124,7 +135,7 @@ describe('Autenticação (e2e)', () => {
     return user;
   }
 
-  /** O cookie de uma sessão nova do usuário, como o login vai gravar. */
+  /** Uma sessão aberta direto no `SessionService`, sem passar pelo login. */
   async function sessionCookie(user: User): Promise<string> {
     const { cookie } = await sessions.create(user.id.toString());
     return cookie.split(';')[0];
@@ -132,6 +143,25 @@ describe('Autenticação (e2e)', () => {
 
   function http() {
     return request(app!.getHttpServer());
+  }
+
+  function login(
+    body: { email: string; password: string },
+    ip = freshIp(),
+  ): request.Test {
+    return http()
+      .post('/auth/login')
+      .set('X-Forwarded-For', ip)
+      .set('Origin', WEB_URL)
+      .send(body);
+  }
+
+  /** Loga pelo POST /auth/login e devolve o cookie de sessão gravado. */
+  async function loginCookie(email: string, password: string): Promise<string> {
+    const response = await login({ email, password }).expect(200);
+    const cookie = sessionCookieFrom(response);
+    expect(cookie).toBeDefined();
+    return cookie!;
   }
 
   describe('stores no PostgreSQL (contrato do @nestjs/authentication)', () => {
@@ -168,24 +198,118 @@ describe('Autenticação (e2e)', () => {
     });
   });
 
+  describe('POST /auth/login', () => {
+    it('grava o cookie de sessão e devolve o usuário', async () => {
+      const user = await givenUser({ name: 'Maria' }, 'senha-certa-123');
+
+      const response = await login({
+        // O e-mail vale em qualquer caixa.
+        email: user.email.toUpperCase(),
+        password: 'senha-certa-123',
+      }).expect(200);
+
+      expect(sessionResponseSchema.parse(response.body)).toEqual({
+        user: {
+          id: user.id.toString(),
+          name: 'Maria',
+          email: user.email,
+          isAdmin: false,
+        },
+      });
+      const setCookie = ([] as string[]).concat(response.headers['set-cookie']);
+      const cookie = setCookie.find((c) => c.startsWith('__Host-sid='));
+      expect(cookie).toMatch(/HttpOnly/i);
+      expect(cookie).toMatch(/Secure/i);
+      expect(cookie).toMatch(/SameSite=Lax/i);
+      expect(cookie).toMatch(/Path=\//i);
+    });
+
+    it('responde 401 com a mesma mensagem para senha errada, e-mail sem conta e usuário inativo', async () => {
+      const user = await givenUser({}, 'senha-certa-123');
+      const inactive = await givenUser({ isActive: false }, 'senha-certa-123');
+
+      for (const body of [
+        { email: user.email, password: 'senha-errada' },
+        { email: uniqueEmail(), password: 'senha-certa-123' },
+        { email: inactive.email, password: 'senha-certa-123' },
+      ]) {
+        const response = await login(body).expect(401);
+        expect(response.body.message).toBe(INVALID_CREDENTIALS);
+        expect(sessionCookieFrom(response)).toBeUndefined();
+      }
+    });
+
+    it('responde 400 para um corpo fora do contrato', async () => {
+      await login({ email: 'maria', password: 'x' }).expect(400);
+      await login({ email: uniqueEmail(), password: '' }).expect(400);
+    });
+
+    it('recusa um login vindo de outra origem (403)', async () => {
+      const user = await givenUser({}, 'senha-certa-123');
+
+      await http()
+        .post('/auth/login')
+        .set('X-Forwarded-For', freshIp())
+        .set('Origin', 'https://site-malicioso.test')
+        .set('Sec-Fetch-Site', 'cross-site')
+        .send({ email: user.email, password: 'senha-certa-123' })
+        .expect(403);
+    });
+
+    it('apaga a sessão que o navegador tinha antes (session fixation)', async () => {
+      const user = await givenUser({}, 'senha-certa-123');
+      const before = await sessionCookie(user);
+
+      const response = await login({
+        email: user.email,
+        password: 'senha-certa-123',
+      })
+        .set('Cookie', before)
+        .expect(200);
+
+      const after = sessionCookieFrom(response)!;
+      expect(after).not.toBe(before);
+      await http().get('/auth/me').set('Cookie', before).expect(401);
+      await http().get('/auth/me').set('Cookie', after).expect(200);
+    });
+
+    it('limita as tentativas por IP (429), sem afetar outro IP', async () => {
+      const ip = freshIp();
+      const body = { email: uniqueEmail(), password: 'senha-errada' };
+
+      for (let attempt = 0; attempt < 10; attempt++) {
+        await login(body, ip).expect(401);
+      }
+      const blocked = await login(body, ip).expect(429);
+      expect(blocked.body.message).toBe(
+        'Muitas tentativas. Aguarde um pouco e tente de novo.',
+      );
+
+      await login(body, freshIp()).expect(401);
+    });
+  });
+
   describe('sessão por cookie', () => {
     it('/health não exige sessão', async () => {
       await http().get('/health').expect(200);
     });
 
-    it('sem sessão, uma rota protegida responde 401', async () => {
-      await http().get('/tests/auth/me').expect(401);
-    });
+    it('GET /auth/me: 401 sem sessão, o usuário com a sessão do login', async () => {
+      const user = await givenUser({ isAdmin: true }, 'senha-certa-123');
+      await http().get('/auth/me').expect(401);
 
-    it('com a sessão no cookie, a rota recebe o usuário', async () => {
-      const user = await givenUser();
-
+      const cookie = await loginCookie(user.email, 'senha-certa-123');
       const response = await http()
-        .get('/tests/auth/me')
-        .set('Cookie', await sessionCookie(user))
+        .get('/auth/me')
+        .set('Cookie', cookie)
         .expect(200);
 
-      expect(response.body).toEqual({ email: user.email });
+      expect(sessionResponseSchema.parse(response.body).user).toEqual({
+        id: user.id.toString(),
+        name: user.name,
+        email: user.email,
+        isAdmin: true,
+      });
     });
 
     it('um usuário inativado perde o acesso na hora', async () => {
@@ -196,22 +320,23 @@ describe('Autenticação (e2e)', () => {
         data: { isActive: false },
       });
 
-      await http().get('/tests/auth/me').set('Cookie', cookie).expect(401);
+      await http().get('/auth/me').set('Cookie', cookie).expect(401);
     });
 
     it('uma sessão com id de usuário que não é UUID é encerrada (401, não 500)', async () => {
       const { cookie } = await sessions.create('nao-e-um-uuid');
 
       await http()
-        .get('/tests/auth/me')
+        .get('/auth/me')
         .set('Cookie', cookie.split(';')[0])
         .expect(401);
     });
 
-    it('rota de admin: 403 para quem não é admin, 200 para o admin', async () => {
+    it('rota de admin: 401 sem sessão, 403 para quem não é admin, 200 para o admin', async () => {
       const user = await givenUser();
       const admin = await givenUser({ isAdmin: true });
 
+      await http().get('/tests/auth/admin').expect(401);
       await http()
         .get('/tests/auth/admin')
         .set('Cookie', await sessionCookie(user))
@@ -240,7 +365,7 @@ describe('Autenticação (e2e)', () => {
 
     it('libera CORS com cookies só para o web', async () => {
       const fromWeb = await http()
-        .options('/tests/auth/me')
+        .options('/auth/me')
         .set('Origin', WEB_URL)
         .set('Access-Control-Request-Method', 'GET');
       expect(fromWeb.headers['access-control-allow-origin']).toBe(WEB_URL);
@@ -249,7 +374,7 @@ describe('Autenticação (e2e)', () => {
       // A resposta sempre libera só o web, nunca ecoa a origem de quem pediu:
       // o navegador do outro site bloqueia a leitura.
       const fromElsewhere = await http()
-        .options('/tests/auth/me')
+        .options('/auth/me')
         .set('Origin', 'https://site-malicioso.test')
         .set('Access-Control-Request-Method', 'GET');
       expect(fromElsewhere.headers['access-control-allow-origin']).toBe(
@@ -258,22 +383,26 @@ describe('Autenticação (e2e)', () => {
     });
   });
 
-  describe('login (AuthenticateUserService)', () => {
-    it('confere a senha com o hash scrypt gravado', async () => {
+  describe('POST /auth/logout', () => {
+    it('encerra a sessão e apaga o cookie', async () => {
       const user = await givenUser({}, 'senha-certa-123');
-      const authenticate = app!.get(AuthenticateUserService);
+      const cookie = await loginCookie(user.email, 'senha-certa-123');
 
-      const ok = await authenticate.execute({
-        email: user.email.toUpperCase(),
-        password: 'senha-certa-123',
-      });
-      const wrong = await authenticate.execute({
-        email: user.email,
-        password: 'senha-errada',
-      });
+      const response = await http()
+        .post('/auth/logout')
+        .set('Origin', WEB_URL)
+        .set('Cookie', cookie)
+        .expect(204);
 
-      expect(ok.isRight()).toBe(true);
-      expect(wrong.value).toBeInstanceOf(InvalidCredentialsError);
+      const cleared = ([] as string[])
+        .concat(response.headers['set-cookie'] ?? [])
+        .find((c) => c.startsWith('__Host-sid='));
+      expect(cleared).toMatch(/Max-Age=0|Expires=Thu, 01 Jan 1970/i);
+      await http().get('/auth/me').set('Cookie', cookie).expect(401);
+    });
+
+    it('responde 204 mesmo sem sessão', async () => {
+      await http().post('/auth/logout').set('Origin', WEB_URL).expect(204);
     });
   });
 
@@ -295,11 +424,35 @@ describe('Autenticação (e2e)', () => {
       await relay.runOnce();
     }
 
+    function forgotPassword(email: string, ip = freshIp()): request.Test {
+      return http()
+        .post('/auth/forgot-password')
+        .set('X-Forwarded-For', ip)
+        .set('Origin', WEB_URL)
+        .send({ email });
+    }
+
+    function resetPassword(token: string, password: string): request.Test {
+      return http()
+        .post('/auth/reset-password')
+        .set('X-Forwarded-For', freshIp())
+        .set('Origin', WEB_URL)
+        .send({ token, password });
+    }
+
+    /** Pede o link por HTTP e devolve o token do e-mail. */
+    async function requestResetToken(email: string): Promise<string> {
+      await forgotPassword(email).expect(202);
+      const mail = await waitForResetMail(email);
+      return mail.link('/redefinir-senha').searchParams.get('token')!;
+    }
+
     it('envia o link pelo outbox, troca a senha e derruba as sessões', async () => {
       const user = await givenUser({ name: 'Maria' }, 'senha-antiga-123');
-      const oldSession = await sessionCookie(user);
+      const oldSession = await loginCookie(user.email, 'senha-antiga-123');
 
-      passwordReset.request(user.email);
+      const response = await forgotPassword(user.email).expect(202);
+      expect(response.text).toBe('');
       const mail = await waitForResetMail(user.email);
 
       expect(mail.subject).toBe('Redefinição de senha do RH');
@@ -308,45 +461,35 @@ describe('Autenticação (e2e)', () => {
       expect(link.origin).toBe(WEB_URL);
       const token = link.searchParams.get('token')!;
 
-      const result = await passwordReset.reset(token, 'senha-nova-456');
+      await resetPassword(token, 'senha-nova-456').expect(204);
 
-      expect(result?.userId).toBe(user.id.toString());
-      const authenticate = app!.get(AuthenticateUserService);
-      expect(
-        (
-          await authenticate.execute({
-            email: user.email,
-            password: 'senha-nova-456',
-          })
-        ).isRight(),
-      ).toBe(true);
-      expect(
-        (
-          await authenticate.execute({
-            email: user.email,
-            password: 'senha-antiga-123',
-          })
-        ).isLeft(),
-      ).toBe(true);
       // A sessão aberta com a senha antiga caiu.
-      await http().get('/tests/auth/me').set('Cookie', oldSession).expect(401);
+      await http().get('/auth/me').set('Cookie', oldSession).expect(401);
+      await login({ email: user.email, password: 'senha-antiga-123' }).expect(
+        401,
+      );
+      await login({ email: user.email, password: 'senha-nova-456' }).expect(
+        200,
+      );
       // O link só funciona uma vez.
-      expect(await passwordReset.reset(token, 'outra-senha-789')).toBeNull();
+      const reused = await resetPassword(token, 'outra-senha-789').expect(400);
+      expect(reused.body.message).toMatch(/Link inválido ou expirado/);
     });
 
-    it('não envia nada para um e-mail sem conta', async () => {
+    it('responde igual (202, sem corpo) para um e-mail sem conta, e não envia nada', async () => {
       const email = uniqueEmail();
 
-      passwordReset.request(email);
-      await settle();
+      const response = await forgotPassword(email).expect(202);
 
+      expect(response.text).toBe('');
+      await settle();
       mailbox.assertNotSent({ to: email });
     });
 
     it('não envia nada para um usuário inativo', async () => {
       const user = await givenUser({ isActive: false });
 
-      passwordReset.request(user.email);
+      await forgotPassword(user.email).expect(202);
       await settle();
 
       mailbox.assertNotSent({ to: user.email });
@@ -355,6 +498,28 @@ describe('Autenticação (e2e)', () => {
           where: { userId: user.id.toString() },
         }),
       ).toBe(0);
+    });
+
+    it('recusa uma senha nova curta (400) sem gastar o link', async () => {
+      const user = await givenUser();
+      const token = await requestResetToken(user.email);
+
+      await resetPassword(token, 'curta').expect(400);
+      await resetPassword(token, 'senha-nova-456').expect(204);
+    });
+
+    it('recusa um token desconhecido (400)', async () => {
+      await resetPassword('token-que-nao-existe', 'senha-nova-456').expect(400);
+    });
+
+    it('limita os pedidos por IP (429)', async () => {
+      const ip = freshIp();
+
+      for (let attempt = 0; attempt < 5; attempt++) {
+        await forgotPassword(uniqueEmail(), ip).expect(202);
+      }
+      await forgotPassword(uniqueEmail(), ip).expect(429);
+      await settle();
     });
   });
 
