@@ -16,6 +16,8 @@ src/
 ├── auth/session.contract.ts         POST /auth/login, /auth/me   sessionResponseSchema / SessionResponse
 ├── auth/password-reset.contract.ts  POST /auth/forgot-password   forgotPasswordRequestSchema / ForgotPasswordRequest
 │                                    POST /auth/reset-password    resetPasswordRequestSchema / ResetPasswordRequest
+├── companies/company.contract.ts    /companies (só admin)        companyRequestSchema, listCompaniesQuerySchema,
+│                                                                 companyResponseSchema, companyListResponseSchema...
 ├── health/health.contract.ts        GET /health                  healthResponseSchema / HealthResponse
 └── index.ts                         exporta todos
 ```

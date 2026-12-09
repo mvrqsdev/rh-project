@@ -1,3 +1,6 @@
+// O `@Type` do class-transformer lê os metadados de tipo: o Nest carrega o
+// `reflect-metadata` no app, e o teste unitário precisa carregar aqui.
+import 'reflect-metadata';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import type { ZodType } from 'zod';
