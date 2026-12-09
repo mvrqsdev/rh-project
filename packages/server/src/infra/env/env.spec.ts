@@ -6,7 +6,8 @@ const MAIL = {
   MAIL_FROM: 'RH <nao-responda@rh.local>',
 };
 // Tudo que o schema exige, para os testes que mudam uma variável só.
-const REQUIRED = { DATABASE_URL, ...MAIL };
+const WEB_URL = 'http://localhost:3000';
+const REQUIRED = { DATABASE_URL, WEB_URL, ...MAIL };
 
 describe('envSchema', () => {
   it('aplica os defaults de PORT e NODE_ENV', () => {
@@ -41,12 +42,12 @@ describe('envSchema', () => {
   });
 
   it('exige DATABASE_URL', () => {
-    expect(() => envSchema.parse(MAIL)).toThrow();
+    expect(() => envSchema.parse({ ...MAIL, WEB_URL })).toThrow();
   });
 
   it('rejeita DATABASE_URL que não é URL', () => {
     expect(() =>
-      envSchema.parse({ ...MAIL, DATABASE_URL: 'não-é-url' }),
+      envSchema.parse({ ...REQUIRED, DATABASE_URL: 'não-é-url' }),
     ).toThrow();
   });
 
@@ -55,9 +56,9 @@ describe('envSchema', () => {
       'postgresql://rh:rh@localhost:5432/rh?schema=public',
       'postgres://rh:rh@db.exemplo.com:5432/rh',
     ]) {
-      expect(envSchema.parse({ ...MAIL, DATABASE_URL: url }).DATABASE_URL).toBe(
-        url,
-      );
+      expect(
+        envSchema.parse({ ...REQUIRED, DATABASE_URL: url }).DATABASE_URL,
+      ).toBe(url);
     }
   });
 
@@ -66,7 +67,9 @@ describe('envSchema', () => {
       'https://www.google.com',
       'mysql://rh:rh@localhost:3306/rh',
     ]) {
-      expect(() => envSchema.parse({ ...MAIL, DATABASE_URL: url })).toThrow();
+      expect(() =>
+        envSchema.parse({ ...REQUIRED, DATABASE_URL: url }),
+      ).toThrow();
     }
   });
 
@@ -132,6 +135,65 @@ describe('envSchema', () => {
       expect(() =>
         envSchema.parse({ ...REQUIRED, OUTBOX_RELAY: 'false' }),
       ).toThrow();
+    });
+  });
+
+  describe('web', () => {
+    it('exige WEB_URL', () => {
+      const env: Record<string, string> = { ...REQUIRED };
+      delete env.WEB_URL;
+
+      expect(() => envSchema.parse(env)).toThrow();
+    });
+
+    it('guarda só a origem do WEB_URL', () => {
+      for (const [url, origin] of [
+        ['http://localhost:3000', 'http://localhost:3000'],
+        ['https://app.empresa.com.br/', 'https://app.empresa.com.br'],
+        ['https://app.empresa.com.br:443', 'https://app.empresa.com.br'],
+      ]) {
+        expect(envSchema.parse({ ...REQUIRED, WEB_URL: url }).WEB_URL).toBe(
+          origin,
+        );
+      }
+    });
+
+    it('rejeita WEB_URL com caminho ou de outro protocolo', () => {
+      for (const url of [
+        'https://app.empresa.com.br/rh',
+        'ftp://app.empresa.com.br',
+        'app.empresa.com.br',
+      ]) {
+        expect(() => envSchema.parse({ ...REQUIRED, WEB_URL: url })).toThrow();
+      }
+    });
+  });
+
+  describe('seed', () => {
+    it('não exige as variáveis do seed, e vazio conta como ausente', () => {
+      const env = envSchema.parse({
+        ...REQUIRED,
+        SEED_ADMIN_NAME: '',
+        SEED_ADMIN_EMAIL: '',
+        SEED_ADMIN_PASSWORD: '',
+      });
+
+      expect(env.SEED_ADMIN_NAME).toBeUndefined();
+      expect(env.SEED_ADMIN_EMAIL).toBeUndefined();
+      expect(env.SEED_ADMIN_PASSWORD).toBeUndefined();
+    });
+
+    it('rejeita e-mail inválido e senha com menos de 8 caracteres', () => {
+      expect(() =>
+        envSchema.parse({ ...REQUIRED, SEED_ADMIN_EMAIL: 'admin' }),
+      ).toThrow();
+      expect(() =>
+        envSchema.parse({ ...REQUIRED, SEED_ADMIN_PASSWORD: '1234567' }),
+      ).toThrow();
+      expect(
+        envSchema.parse({ ...REQUIRED, SEED_ADMIN_PASSWORD: '12345678' })
+          .SEED_ADMIN_PASSWORD,
+      ).toBe('12345678');
     });
   });
 });

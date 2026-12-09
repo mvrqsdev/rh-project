@@ -17,3 +17,6 @@ process.env.SMTP_URL = process.env.TEST_SMTP_URL || 'smtp://localhost:1025';
 process.env.MAIL_FROM = 'RH <nao-responda@rh.test>';
 // Sem o loop do relay: os testes entregam as mensagens com `relay.runOnce()`.
 process.env.OUTBOX_RELAY = 'off';
+
+// Origem do web: CORS, cookie de sessão e links dos e-mails.
+process.env.WEB_URL = 'http://localhost:3000';

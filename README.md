@@ -37,6 +37,7 @@ npm run services:up                                  # sobe os serviços e esper
 cp packages/server/.env.example packages/server/.env # variáveis do server
 npm run db:generate -w server                        # gera o Prisma Client
 npm run db:deploy -w server                          # aplica as migrations no banco de dev
+npm run db:seed -w server                            # cria o admin (defina SEED_ADMIN_PASSWORD no .env)
 npm run dev:server
 ```
 

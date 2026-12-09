@@ -6,6 +6,7 @@ import { EmailSender } from '../../domain/shared/application/email/email-sender'
 import { EnvModule } from '../env/env.module';
 import { EnvService } from '../env/env.service';
 import { MailerEmailSender } from './mailer-email-sender';
+import { PasswordResetMail } from './mails/password-reset.mail';
 import { TestEmailMail } from './mails/test-email.mail';
 import { MailPreviewModule } from './preview/mail-preview.module';
 
@@ -40,6 +41,7 @@ export const MAIL_TEMPLATES_DIR = join(__dirname, 'templates');
   providers: [
     // Classes dos e-mails (`mails.ts`).
     TestEmailMail,
+    PasswordResetMail,
     MailerEmailSender,
     { provide: EmailSender, useExisting: MailerEmailSender },
   ],

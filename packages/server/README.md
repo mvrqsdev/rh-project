@@ -41,8 +41,10 @@ src/
 │   ├── enterprise/           entidades, agregados, value objects e eventos do contexto
 │   └── application/          services (casos de uso), interfaces de repositório e handlers de eventos
 ├── domain/shared/application/ contratos usados por mais de um contexto (ex.: EmailSender)
-└── infra/                    Nest: http, banco, outbox (events/), e-mail (mail/), env
+└── infra/                    Nest: http, banco, auth, outbox (events/), e-mail (mail/), env, seed
 test/
+├── cryptography/             FakePasswordHasher (hash previsível nos testes unitários)
+├── email/                    InMemoryEmailSender (e-mails enviados pelos handlers)
 ├── events/                   InMemoryOutbox (substituto do outbox nos testes unitários)
 └── repositories/             repositórios in-memory usados nos testes unitários dos services
 ```
@@ -225,6 +227,68 @@ Se o seu `.env` é anterior ao e-mail, copie para ele as variáveis `SMTP_URL`, 
 - **Templates:** o `nest build` copia `src/infra/mail/templates/` para o `dist` (`assets` no `nest-cli.json`). Em produção, os templates ficam em cache.
 - **Pré-visualização:** a rota `/dev/mail` não existe com `NODE_ENV=production`.
 
+## Autenticação
+
+Feita com o [`@nestjs/authentication`][nestjs-authentication], com sessão no servidor: o navegador guarda só um token opaco no cookie `__Host-sid` (httpOnly, Secure, SameSite=Lax), e o banco guarda o SHA-256 dele. A decisão e a comparação com JWT em cookie estão na #17.
+
+[nestjs-authentication]: https://docs.nestjs.com/security/authentication
+
+- **Toda rota exige sessão.** O guard do pacote é global. Para liberar uma rota, use `@Public()` (ex.: `/health`). Para restringir a administradores, use `@AdminOnly()` (`src/infra/auth/admin.guard.ts`): quem não é admin recebe 403.
+- **O usuário logado** chega com `@CurrentUser()`, já como o `User` do domínio. Ele é lido do banco a cada request, então um usuário inativado perde o acesso na hora.
+- **Sessão:** dura no máximo 7 dias e cai depois de 1 dia sem uso. Logout, reset de senha e "sair de todos os dispositivos" apagam a sessão no banco, e o efeito é imediato.
+- **Senha:** hash scrypt com os parâmetros da OWASP (`PasswordHasher` do pacote). Um hash de parâmetros antigos é trocado no próximo login.
+- **CSRF e CORS** (`src/infra/configure-app.ts`): só o web (`WEB_URL`) tem CORS com cookies, e POST, PUT, PATCH e DELETE de outra origem são recusados.
+
+| Peça                                 | Arquivo                                                                      |
+| ------------------------------------ | ---------------------------------------------------------------------------- |
+| Usuário                              | `src/domain/users/enterprise/entities/user.ts`                               |
+| Login (confere e-mail e senha)       | `src/domain/users/application/services/authenticate-user.service.ts`         |
+| Seed do admin                        | `src/domain/users/application/services/create-initial-admin.service.ts`      |
+| E-mail de reset                      | `src/domain/users/application/handlers/send-password-reset-email.handler.ts` |
+| Configuração do pacote               | `src/infra/auth/authentication-options.ts`                                   |
+| Sessões e links no PostgreSQL        | `src/infra/auth/prisma-authentication.store.ts`                              |
+| Sessão do cookie → usuário           | `src/infra/auth/session-auth.ts`                                             |
+| Reset: achar conta, link, nova senha | `src/infra/auth/outbox-password-reset.handler.ts`                            |
+| Teste e2e                            | `test/infra/auth/authentication.e2e-spec.ts`                                 |
+
+### Esqueci minha senha
+
+1. `PasswordResetService.request(email)` responde na hora, igual para qualquer e-mail, e trabalha em segundo plano: o tempo de resposta não revela quem tem conta.
+2. Para um usuário ativo, o pacote grava o link (SHA-256 do token, válido por 1h, uso único) e o `OutboxPasswordResetHandler` grava a mensagem no outbox. O e-mail sai pelo relay, com retry.
+3. O link leva a `WEB_URL/redefinir-senha?token=…`. A página pede a senha nova e faz POST com o token (scanners de e-mail seguem links GET).
+4. `PasswordResetService.reset(token, senha)` grava o hash novo, invalida os outros links e derruba todas as sessões do usuário. Trocar a senha por qualquer caminho também invalida os links já enviados.
+
+O link vai no payload da mensagem do outbox até o e-mail sair, normalmente por segundos. Numa dead letter, ele fica até alguém apagar, mas já terá expirado depois de 1h.
+
+### Login (quando os controllers entrarem)
+
+As rotas HTTP (`/auth/login`, `/auth/logout`, `/auth/me`, `/auth/forgot-password`, `/auth/reset-password`) e o rate limiting (`@nestjs/throttler`) dependem dos contratos da API (#11). O login vai ficar assim:
+
+```ts
+const result = await this.authenticateUser.execute({ email, password });
+if (result.isLeft()) throw new UnauthorizedException(result.value.message);
+await this.signIn.signIn(result.value.user.id.toString(), {
+  method: 'password',
+});
+```
+
+O `SignInService.signIn()` grava o cookie, apaga a sessão anterior do navegador (session fixation) e recusa um login vindo de outra origem.
+
+### Seed do administrador
+
+`npm run db:seed -w server` cria o administrador inicial com `SEED_ADMIN_NAME`, `SEED_ADMIN_EMAIL` e `SEED_ADMIN_PASSWORD` (mínimo de 8 caracteres). Pode rodar mais de uma vez: se o e-mail já existe, nada muda, nem a senha. Em produção, depois do build: `node dist/infra/seed/main`.
+
+### Configuração
+
+| Variável                                                     | Para quê                                                                                                         |
+| ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| `WEB_URL`                                                    | Origem do web (`https://app.empresa.com.br`). CORS, origem confiável para o cookie e base dos links dos e-mails. |
+| `SEED_ADMIN_NAME`, `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | Admin inicial. Só o seed exige.                                                                                  |
+
+O web e a API precisam estar no **mesmo site** (ex.: `app.empresa.com.br` e `api.empresa.com.br`), senão o navegador não manda o cookie `SameSite=Lax`.
+
+Se o seu `.env` é anterior à autenticação, copie para ele `WEB_URL` e as `SEED_ADMIN_*` do `.env.example`. Sem `WEB_URL`, o server não sobe.
+
 ## Project setup
 
 ```bash
@@ -303,7 +367,7 @@ Os dois tipos são `projects` do mesmo `jest.config.ts` (`unit` e `e2e`), e os s
 - **Outbox nos testes:** o relay não roda sozinho (`OUTBOX_RELAY=off`). O teste entrega as mensagens com `await relay.runOnce()`. Para passar do tempo de espera do retry, adiante o `Date.now()` (veja `test/infra/mail/email-outbox.e2e-spec.ts`). Os arquivos e2e dividem o banco, então confira só as mensagens da `key` do próprio teste.
 - **Cada execução dos e2e usa um banco próprio.** O `test/e2e/global-setup.ts` cria um banco `rh_e2e_<uuid>` no servidor de testes e aplica as migrations nele. O `test/e2e/global-teardown.ts` apaga esse banco no final. O banco de dev nunca é tocado.
 - O servidor de testes padrão é `postgresql://rh:rh@localhost:5432/rh`, o do docker-compose. Para usar outro, defina `TEST_DATABASE_URL`. O usuário precisa de permissão para criar bancos.
-- Os arquivos e2e rodam em paralelo no mesmo banco: use dados únicos em cada teste (ex.: um CNPJ diferente por teste).
+- Os arquivos e2e rodam **um de cada vez** (`--runInBand`), no mesmo banco. Em paralelo, o `relay.runOnce()` de um arquivo entregaria as mensagens do outbox de outro, que não tem consumidor para elas. Mesmo em série, use dados únicos em cada teste (ex.: um CNPJ diferente por teste): o banco não é limpo entre os arquivos.
 - **Ao adicionar uma variável obrigatória no `envSchema`**, defina um valor para ela no `test/setup-env.ts`. Sem isso, o e2e falha ao subir o `AppModule`.
 
 ## Deployment

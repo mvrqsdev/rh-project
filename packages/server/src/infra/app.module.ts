@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { ScheduleModule } from '@nestjs/schedule';
+import { AuthModule } from './auth/auth.module';
 import { DatabaseModule } from './database/database.module';
 import { envSchema } from './env/env';
 import { EnvModule } from './env/env.module';
@@ -22,6 +23,8 @@ import { EmailModule } from './mail/email.module';
     EventsModule,
     DatabaseModule,
     EmailModule,
+    // Antes do HttpModule: o guard global de autenticação vale para todas as rotas.
+    AuthModule,
     HttpModule,
   ],
 })

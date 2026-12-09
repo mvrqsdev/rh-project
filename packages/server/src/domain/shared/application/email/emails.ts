@@ -12,6 +12,12 @@ export interface TestEmail {
   data: { name: string };
 }
 
-export type Email = TestEmail;
+// "Esqueci minha senha" (#17). `expiresAt` já formatado em pt-BR.
+export interface PasswordResetEmail {
+  template: 'password-reset';
+  data: { name: string; url: string; expiresAt: string };
+}
+
+export type Email = TestEmail | PasswordResetEmail;
 
 export type EmailTemplate = Email['template'];
