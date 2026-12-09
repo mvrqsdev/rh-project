@@ -521,6 +521,33 @@ describe('Autenticação (e2e)', () => {
       await forgotPassword(uniqueEmail(), ip).expect(429);
       await settle();
     });
+
+    it('limita os pedidos por e-mail (429), mesmo vindo de IPs diferentes', async () => {
+      const email = uniqueEmail();
+
+      for (let attempt = 0; attempt < 3; attempt++) {
+        await forgotPassword(email).expect(202);
+      }
+      // Em outra caixa: o limite vale para o endereço, não para o texto.
+      await forgotPassword(email.toUpperCase()).expect(429);
+      await forgotPassword(uniqueEmail()).expect(202);
+      await settle();
+    });
+
+    it('limita as tentativas de reset por IP (429)', async () => {
+      const ip = freshIp();
+      const attempt = () =>
+        http()
+          .post('/auth/reset-password')
+          .set('X-Forwarded-For', ip)
+          .set('Origin', WEB_URL)
+          .send({ token: 'token-que-nao-existe', password: 'senha-nova-456' });
+
+      for (let i = 0; i < 10; i++) {
+        await attempt().expect(400);
+      }
+      await attempt().expect(429);
+    });
   });
 
   describe('seed do administrador', () => {

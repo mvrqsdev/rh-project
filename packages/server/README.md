@@ -271,7 +271,7 @@ O link vai no payload da mensagem do outbox até o e-mail sair, normalmente por 
 | `POST /auth/forgot-password` | Pública | Sempre 202, sem corpo, exista o e-mail ou não. O link sai pelo outbox.                                                               |
 | `POST /auth/reset-password`  | Pública | Troca a senha com o token do link: 204, ou 400 para link inválido, expirado ou já usado. Derruba todas as sessões do usuário.        |
 
-Os corpos e as respostas seguem os contratos de `@rh/contracts` (`signInRequestSchema`, `sessionResponseSchema`, `forgotPasswordRequestSchema`, `resetPasswordRequestSchema`). A senha nova tem de 8 a 4096 caracteres (`MIN_PASSWORD_LENGTH`, `MAX_PASSWORD_LENGTH`).
+Os corpos e as respostas seguem os contratos de `@rh/contracts` (`signInRequestSchema`, `sessionResponseSchema`, `forgotPasswordRequestSchema`, `resetPasswordRequestSchema`). A senha nova tem pelo menos 8 caracteres (`MIN_PASSWORD_LENGTH`) e até 4096 bytes em UTF-8 (`fitsPasswordHash`, o limite do hash).
 
 - **Login:** o `AuthenticateUserService` confere a senha e o `SignInService.signIn()` do pacote grava o cookie, apaga a sessão anterior do navegador (session fixation) e recusa um login vindo de outra origem (403).
 - **Reset:** depois de trocar a senha, o usuário entra de novo pelo login. O reset não abre sessão.
@@ -279,14 +279,20 @@ Os corpos e as respostas seguem os contratos de `@rh/contracts` (`signInRequestS
 
 ### Rate limiting
 
-Com o [`@nestjs/throttler`](https://docs.nestjs.com/security/rate-limiting), por IP e por rota (`src/infra/http/throttling.ts`):
+Com o [`@nestjs/throttler`](https://docs.nestjs.com/security/rate-limiting) (`src/infra/http/throttling.ts`):
 
-| Rota                                   | Limite              |
-| -------------------------------------- | ------------------- |
-| `/auth/login` e `/auth/reset-password` | 10 por minuto       |
-| `/auth/forgot-password`                | 5 a cada 15 minutos |
+| Rota                                   | Limite                                                       |
+| -------------------------------------- | ------------------------------------------------------------ |
+| `/auth/login` e `/auth/reset-password` | 10 por minuto, por IP                                        |
+| `/auth/forgot-password`                | 5 a cada 15 minutos por IP, e 3 por hora para o mesmo e-mail |
 
-Passou do limite: 429. O IP vem do `X-Forwarded-For` do proxy (`trust proxy`). O contador fica na memória do processo: com mais de uma instância, cada uma conta o seu. Para várias instâncias, troque o storage do throttler por um compartilhado (Redis).
+- Passou do limite: 429. O limite por e-mail vale exista a conta ou não, então o 429 não revela quem tem conta. Ele impede que alguém trocando de IP encha a caixa de uma pessoa com links.
+- O login não tem limite por conta: ele deixaria qualquer um bloquear o login de outra pessoa errando a senha dela.
+- **IP do cliente:** vem do `X-Forwarded-For`, com `trust proxy` em 1 (`configure-app.ts`). Isso supõe **exatamente um proxy** na frente do server (o load balancer):
+  - Com o server exposto direto, o cliente escolhe o próprio IP no cabeçalho e escapa do limite.
+  - Com dois proxies (CDN + load balancer), todos os clientes contam como o IP da CDN.
+  - Ajuste o `trust proxy` ao deploy.
+- O contador fica na memória do processo: com mais de uma instância, cada uma conta o seu. Para várias instâncias, troque o storage do throttler por um compartilhado (Redis).
 
 ### Seed do administrador
 

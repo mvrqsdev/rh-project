@@ -41,6 +41,8 @@ describe('resetPasswordRequestSchema', () => {
       'senha acima do limite do hash',
       { token, password: 'x'.repeat(MAX_PASSWORD_LENGTH + 1) },
     ],
+    // 2100 caracteres, mas 4200 bytes em UTF-8.
+    ['senha acima do limite em bytes', { token, password: 'ç'.repeat(2100) }],
     ['token vazio', { token: '', password: 'senha-nova-123' }],
     [
       'token longo demais',

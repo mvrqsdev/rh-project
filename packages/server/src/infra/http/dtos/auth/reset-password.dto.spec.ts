@@ -24,6 +24,8 @@ describe('ResetPasswordDto', () => {
             password: 'x'.repeat(MAX_PASSWORD_LENGTH),
           },
           { token: TOKEN, password: PASSWORD, extra: true },
+          // 2048 "ç" = 4096 bytes: o limite exato do hash.
+          { token: TOKEN, password: 'ç'.repeat(2048) },
         ],
         invalid: [
           {},
@@ -34,6 +36,8 @@ describe('ResetPasswordDto', () => {
           { token: TOKEN, password: 'x'.repeat(MIN_PASSWORD_LENGTH - 1) },
           { token: TOKEN, password: 'x'.repeat(MAX_PASSWORD_LENGTH + 1) },
           { token: 42, password: PASSWORD },
+          // 2100 caracteres, 4200 bytes.
+          { token: TOKEN, password: 'ç'.repeat(2100) },
           { token: TOKEN, password: 12345678 },
         ],
       },

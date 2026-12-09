@@ -28,6 +28,10 @@ describe('SignInDto', () => {
           { email: EMAIL, password: 'x'.repeat(MAX_PASSWORD_LENGTH + 1) },
           { email: EMAIL, password: 123 },
           { email: 42, password: 'x' },
+          // O @IsEmail() do class-validator aceitava estes; o Zod recusa.
+          { email: 'joão@empresa.com.br', password: 'x' },
+          { email: 'maria!rh@empresa.com', password: 'x' },
+          { email: '"a b"@empresa.com', password: 'x' },
         ],
       },
     );

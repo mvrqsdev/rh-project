@@ -18,6 +18,9 @@ describe('ForgotPasswordDto', () => {
           { email: 'maria' },
           { email: 'maria@empresa' },
           { email: 42 },
+          { email: 'joão@empresa.com.br' },
+          { email: 'maria!rh@empresa.com' },
+          { email: '"a b"@empresa.com' },
         ],
       },
     );
