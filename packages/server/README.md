@@ -274,6 +274,8 @@ O link vai no payload da mensagem do outbox até o e-mail sair, normalmente por 
 | `POST /auth/reset-password`  | Pública | Troca a senha com o token do link: 204, ou 400 para link inválido, expirado ou já usado. Derruba todas as sessões do usuário.                       |
 | `POST /auth/first-access`    | Pública | Primeiro acesso: define a senha com o token do e-mail de cadastro, ativa o usuário e grava o cookie. 200 com `{ user }`, ou 400 para link inválido. |
 
+O `{ user }` do login, do primeiro acesso e do `/auth/me` leva `companies`: as empresas **ativas** vinculadas ao usuário, em ordem de nome. Vazio para um usuário do RH: o web avisa que ele procure a TI.
+
 Os corpos e as respostas seguem os contratos de `@rh/contracts` (`signInRequestSchema`, `sessionResponseSchema`, `forgotPasswordRequestSchema`, `resetPasswordRequestSchema`). A senha nova tem pelo menos 8 caracteres (`MIN_PASSWORD_LENGTH`) e até 4096 bytes em UTF-8 (`fitsPasswordHash`, o limite do hash).
 
 - **Login:** o `AuthenticateUserService` confere a senha e o `SignInService.signIn()` do pacote grava o cookie, apaga a sessão anterior do navegador (session fixation) e recusa um login vindo de outra origem (403).

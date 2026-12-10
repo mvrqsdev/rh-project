@@ -259,6 +259,10 @@ describe('Usuários (e2e)', () => {
         name: 'Ana Souza',
         email,
         isAdmin: true,
+        companies: [
+          { id: alfa.id.toString(), name: 'Alfa' },
+          { id: beta.id.toString(), name: 'Beta' },
+        ],
       });
       const cookie = sessionCookie(done);
       const me = await http().get('/auth/me').set('Cookie', cookie).expect(200);
