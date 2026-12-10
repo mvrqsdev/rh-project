@@ -31,11 +31,12 @@ describe('AppShell', () => {
     vi.mocked(getSessionUser).mockResolvedValue(admin);
     renderWithClient(<AppShell>conteúdo</AppShell>);
 
+    // A página já aparece enquanto o usuário carrega; só a sidebar espera.
     expect(screen.getByRole('status')).toHaveTextContent('Carregando');
+    expect(screen.getByRole('main')).toHaveTextContent('conteúdo');
     expect(
       await screen.findByRole('link', { name: 'Usuários' }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('main')).toHaveTextContent('conteúdo');
   });
 
   it('401: mostra que está indo para o login, sem o conteúdo', async () => {
