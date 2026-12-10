@@ -250,30 +250,50 @@ Feita com o [`@nestjs/authentication`][nestjs-authentication], com sessão no se
 | Sessões e links no PostgreSQL        | `src/infra/auth/prisma-authentication.store.ts`                              |
 | Sessão do cookie → usuário           | `src/infra/auth/session-auth.ts`                                             |
 | Reset: achar conta, link, nova senha | `src/infra/auth/outbox-password-reset.handler.ts`                            |
+| Rotas de /auth                       | `src/infra/http/controllers/auth/auth.controller.ts`                         |
 | Teste e2e                            | `test/infra/auth/authentication.e2e-spec.ts`                                 |
 
 ### Esqueci minha senha
 
-1. `PasswordResetService.request(email)` responde na hora, igual para qualquer e-mail, e trabalha em segundo plano: o tempo de resposta não revela quem tem conta.
+1. `POST /auth/forgot-password` chama `PasswordResetService.request(email)`, que responde na hora, igual para qualquer e-mail, e trabalha em segundo plano: o tempo de resposta não revela quem tem conta.
 2. Para um usuário ativo, o pacote grava o link (SHA-256 do token, válido por 1h, uso único) e o `OutboxPasswordResetHandler` grava a mensagem no outbox. O e-mail sai pelo relay, com retry.
 3. O link leva a `WEB_URL/redefinir-senha?token=…`. A página pede a senha nova e faz POST com o token (scanners de e-mail seguem links GET).
-4. `PasswordResetService.reset(token, senha)` grava o hash novo, invalida os outros links e derruba todas as sessões do usuário. Trocar a senha por qualquer caminho também invalida os links já enviados.
+4. `POST /auth/reset-password` chama `PasswordResetService.reset(token, senha)`, que grava o hash novo, invalida os outros links e derruba todas as sessões do usuário. Trocar a senha por qualquer caminho também invalida os links já enviados.
 
 O link vai no payload da mensagem do outbox até o e-mail sair, normalmente por segundos. Numa dead letter, ele fica até alguém apagar, mas já terá expirado depois de 1h.
 
-### Login (quando os controllers entrarem)
+### Rotas
 
-As rotas HTTP (`/auth/login`, `/auth/logout`, `/auth/me`, `/auth/forgot-password`, `/auth/reset-password`) e o rate limiting (`@nestjs/throttler`) dependem dos contratos da API (#11). O login vai ficar assim:
+| Rota                         | Acesso  | O que faz                                                                                                                            |
+| ---------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `POST /auth/login`           | Pública | Confere e-mail e senha e grava o cookie. 200 com `{ user }`; 401 com a mesma mensagem para e-mail sem conta, senha errada e inativo. |
+| `POST /auth/logout`          | Pública | Encerra a sessão deste navegador e apaga o cookie. Sempre 204, também com a sessão já expirada.                                      |
+| `GET /auth/me`               | Logado  | O usuário logado: `{ user }`. 401 sem sessão.                                                                                        |
+| `POST /auth/forgot-password` | Pública | Sempre 202, sem corpo, exista o e-mail ou não. O link sai pelo outbox.                                                               |
+| `POST /auth/reset-password`  | Pública | Troca a senha com o token do link: 204, ou 400 para link inválido, expirado ou já usado. Derruba todas as sessões do usuário.        |
 
-```ts
-const result = await this.authenticateUser.execute({ email, password });
-if (result.isLeft()) throw new UnauthorizedException(result.value.message);
-await this.signIn.signIn(result.value.user.id.toString(), {
-  method: 'password',
-});
-```
+Os corpos e as respostas seguem os contratos de `@rh/contracts` (`signInRequestSchema`, `sessionResponseSchema`, `forgotPasswordRequestSchema`, `resetPasswordRequestSchema`). A senha nova tem pelo menos 8 caracteres (`MIN_PASSWORD_LENGTH`) e até 4096 bytes em UTF-8 (`fitsPasswordHash`, o limite do hash).
 
-O `SignInService.signIn()` grava o cookie, apaga a sessão anterior do navegador (session fixation) e recusa um login vindo de outra origem.
+- **Login:** o `AuthenticateUserService` confere a senha e o `SignInService.signIn()` do pacote grava o cookie, apaga a sessão anterior do navegador (session fixation) e recusa um login vindo de outra origem (403).
+- **Reset:** depois de trocar a senha, o usuário entra de novo pelo login. O reset não abre sessão.
+- **Validação:** o `ValidationPipe` global (`src/infra/configure-app.ts`) valida o corpo pelos DTOs, com `whitelist: true`: campos fora do DTO são descartados, como o Zod faz no web. Corpo inválido: 400.
+
+### Rate limiting
+
+Com o [`@nestjs/throttler`](https://docs.nestjs.com/security/rate-limiting) (`src/infra/http/throttling.ts`):
+
+| Rota                                   | Limite                                                       |
+| -------------------------------------- | ------------------------------------------------------------ |
+| `/auth/login` e `/auth/reset-password` | 10 por minuto, por IP                                        |
+| `/auth/forgot-password`                | 5 a cada 15 minutos por IP, e 3 por hora para o mesmo e-mail |
+
+- Passou do limite: 429. O limite por e-mail vale exista a conta ou não, então o 429 não revela quem tem conta. Ele impede que alguém trocando de IP encha a caixa de uma pessoa com links.
+- O login não tem limite por conta: ele deixaria qualquer um bloquear o login de outra pessoa errando a senha dela.
+- **IP do cliente:** vem do `X-Forwarded-For`, com `trust proxy` em 1 (`configure-app.ts`). Isso supõe **exatamente um proxy** na frente do server (o load balancer):
+  - Com o server exposto direto, o cliente escolhe o próprio IP no cabeçalho e escapa do limite.
+  - Com dois proxies (CDN + load balancer), todos os clientes contam como o IP da CDN.
+  - Ajuste o `trust proxy` ao deploy.
+- O contador fica na memória do processo: com mais de uma instância, cada uma conta o seu. Para várias instâncias, troque o storage do throttler por um compartilhado (Redis).
 
 ### Seed do administrador
 

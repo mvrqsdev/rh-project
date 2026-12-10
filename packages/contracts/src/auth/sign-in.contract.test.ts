@@ -16,6 +16,7 @@ describe('signInRequestSchema', () => {
 
   it.each([
     ['e-mail inválido', { email: 'maria', password: 'x' }],
+    ['e-mail com acento', { email: 'joão@empresa.com.br', password: 'x' }],
     ['senha vazia', { email: 'maria@empresa.com.br', password: '' }],
     [
       'senha acima do limite do hash',

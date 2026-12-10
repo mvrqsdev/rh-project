@@ -12,9 +12,12 @@ Um arquivo por rota (ou grupo pequeno de rotas), em `src/<contexto>/<nome>.contr
 
 ```
 src/
-├── auth/sign-in.contract.ts       POST /auth/login       signInRequestSchema / SignInRequest
-├── health/health.contract.ts      GET /health            healthResponseSchema / HealthResponse
-└── index.ts                       exporta todos
+├── auth/sign-in.contract.ts         POST /auth/login             signInRequestSchema / SignInRequest
+├── auth/session.contract.ts         POST /auth/login, /auth/me   sessionResponseSchema / SessionResponse
+├── auth/password-reset.contract.ts  POST /auth/forgot-password   forgotPasswordRequestSchema / ForgotPasswordRequest
+│                                    POST /auth/reset-password    resetPasswordRequestSchema / ResetPasswordRequest
+├── health/health.contract.ts        GET /health                  healthResponseSchema / HealthResponse
+└── index.ts                         exporta todos
 ```
 
 Nomes: `<ação>RequestSchema` / `<Ação>Request` para o corpo da requisição, e `<recurso>ResponseSchema` / `<Recurso>Response` para a resposta.
@@ -63,7 +66,7 @@ expect(
 ).toEqual([]);
 ```
 
-`dtoParityMismatches` fica em `packages/server/test/contracts/dto-parity.ts`. Ele devolve os casos em que o Zod ou o DTO deu uma resposta diferente da esperada, com as restrições do class-validator que falharam. Os dois descartam campos fora do contrato: o `ValidationPipe` do server deve usar `whitelist: true`, sem `forbidNonWhitelisted`, como o Zod faz por padrão.
+`dtoParityMismatches` fica em `packages/server/test/contracts/dto-parity.ts`. Ele devolve os casos em que o Zod ou o DTO deu uma resposta diferente da esperada, com as restrições do class-validator que falharam. Os dois descartam campos fora do contrato: o `ValidationPipe` global do server usa `whitelist: true`, sem `forbidNonWhitelisted`, como o Zod faz por padrão.
 
 Inclua nos casos os limites (tamanho mínimo e máximo exatos) e os tipos errados (número no lugar de texto, campo ausente): é onde o Zod e o class-validator mais divergem.
 

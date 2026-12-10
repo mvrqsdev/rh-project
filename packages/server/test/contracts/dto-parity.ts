@@ -34,7 +34,7 @@ export interface DtoParityMismatch {
  *
  * O DTO é validado com `plainToInstance` e `validate({ whitelist: true })`:
  * campos fora do DTO são descartados, como o Zod faz por padrão. O
- * `ValidationPipe` global, quando entrarem os controllers, usa as mesmas
+ * `ValidationPipe` global (`src/infra/configure-app.ts`) usa as mesmas
  * opções (`whitelist: true`, sem `forbidNonWhitelisted`), para o server
  * aceitar o mesmo que o web.
  */
