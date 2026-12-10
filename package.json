@@ -10,6 +10,8 @@
     "dev:web": "npm run dev -w packages/web",
     "services:up": "docker compose up -d --wait",
     "services:down": "docker compose down",
+    "build:contracts": "npm run build -w @rh/contracts",
+    "dev:contracts": "npm run build:watch -w @rh/contracts",
     "lint": "npm run lint --workspaces --if-present",
     "lint:fix": "npm run lint:fix --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
