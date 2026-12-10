@@ -265,14 +265,14 @@ O link vai no payload da mensagem do outbox até o e-mail sair, normalmente por 
 
 ### Rotas
 
-| Rota                         | Acesso  | O que faz                                                                                                                             |
-| ---------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST /auth/login`           | Pública | Confere e-mail e senha e grava o cookie. 200 com `{ user }`; 401 com a mesma mensagem para e-mail sem conta, senha errada e inativo.  |
-| `POST /auth/logout`          | Pública | Encerra a sessão deste navegador e apaga o cookie. Sempre 204, também com a sessão já expirada.                                       |
-| `GET /auth/me`               | Logado  | O usuário logado: `{ user }`. 401 sem sessão.                                                                                         |
-| `POST /auth/forgot-password` | Pública | Sempre 202, sem corpo, exista o e-mail ou não. O link sai pelo outbox.                                                                |
-| `POST /auth/reset-password`  | Pública | Troca a senha com o token do link: 204, ou 400 para link inválido, expirado ou já usado. Derruba todas as sessões do usuário.         |
-| `POST /auth/first-access`    | Pública | Primeiro acesso: define a senha com o token do e-mail de cadastro e ativa o usuário. 204, ou 400 para link inválido. Não abre sessão. |
+| Rota                         | Acesso  | O que faz                                                                                                                                           |
+| ---------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /auth/login`           | Pública | Confere e-mail e senha e grava o cookie. 200 com `{ user }`; 401 com a mesma mensagem para e-mail sem conta, senha errada e inativo.                |
+| `POST /auth/logout`          | Pública | Encerra a sessão deste navegador e apaga o cookie. Sempre 204, também com a sessão já expirada.                                                     |
+| `GET /auth/me`               | Logado  | O usuário logado: `{ user }`. 401 sem sessão.                                                                                                       |
+| `POST /auth/forgot-password` | Pública | Sempre 202, sem corpo, exista o e-mail ou não. O link sai pelo outbox.                                                                              |
+| `POST /auth/reset-password`  | Pública | Troca a senha com o token do link: 204, ou 400 para link inválido, expirado ou já usado. Derruba todas as sessões do usuário.                       |
+| `POST /auth/first-access`    | Pública | Primeiro acesso: define a senha com o token do e-mail de cadastro, ativa o usuário e grava o cookie. 200 com `{ user }`, ou 400 para link inválido. |
 
 Os corpos e as respostas seguem os contratos de `@rh/contracts` (`signInRequestSchema`, `sessionResponseSchema`, `forgotPasswordRequestSchema`, `resetPasswordRequestSchema`). A senha nova tem pelo menos 8 caracteres (`MIN_PASSWORD_LENGTH`) e até 4096 bytes em UTF-8 (`fitsPasswordHash`, o limite do hash).
 
@@ -387,15 +387,15 @@ Todas só para administradores (`@AdminOnly()` no `CompaniesController`): 401 se
 
 Os services do gerenciamento de usuários (#23) ficam em `src/domain/users/application/services/`. Só administradores os usam.
 
-| Service                      | O que faz                                                                                             |
-| ---------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `CreateUserService`          | Cadastra pendente, sem senha, com as empresas, e manda o link de primeiro acesso.                     |
-| `EditUserService`            | Troca nome, e-mail, perfil de administrador e empresas.                                               |
-| `ChangeUserStatusService`    | Ativa ou desativa. Desativar encerra as sessões do usuário. Usuário não é excluído.                   |
-| `ResendFirstAccessService`   | Manda um link novo. O anterior deixa de valer na hora.                                                |
-| `GetUserService`             | Busca pelo id.                                                                                        |
-| `ListUsersService`           | Lista paginada (20 por página, até 100), filtrando por parte do nome ou do e-mail, status e empresa.  |
-| `CompleteFirstAccessService` | O usuário define a senha com o token do link: o link é gasto e ele passa a `ACTIVE`. Não abre sessão. |
+| Service                      | O que faz                                                                                                  |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `CreateUserService`          | Cadastra pendente, sem senha, com as empresas, e manda o link de primeiro acesso.                          |
+| `EditUserService`            | Troca nome, e-mail, perfil de administrador e empresas.                                                    |
+| `ChangeUserStatusService`    | Ativa ou desativa. Desativar encerra as sessões do usuário. Usuário não é excluído.                        |
+| `ResendFirstAccessService`   | Manda um link novo. O anterior deixa de valer na hora.                                                     |
+| `GetUserService`             | Busca pelo id.                                                                                             |
+| `ListUsersService`           | Lista paginada (20 por página, até 100), filtrando por parte do nome ou do e-mail, status e empresa.       |
+| `CompleteFirstAccessService` | O usuário define a senha com o token do link: o link é gasto e ele passa a `ACTIVE`. A rota abre a sessão. |
 
 - **Status:** `PENDING_FIRST_ACCESS` (cadastrado, sem senha), `ACTIVE` (entra) e `INACTIVE` (desativado). Só `ACTIVE` faz login, recebe link de reset de senha e passa do guard. Desativar derruba o link de primeiro acesso pendente; reativar quem nunca definiu a senha volta para `PENDING_FIRST_ACCESS` e manda um link novo.
 - **Primeiro acesso:**

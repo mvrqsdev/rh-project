@@ -6,9 +6,9 @@ import { fitsPasswordHash, MAX_PASSWORD_LENGTH } from './sign-in.contract.js';
 export const MAX_FIRST_ACCESS_TOKEN_LENGTH = 512;
 
 // POST /auth/first-access: o token vem do `?token=` do link do e-mail. Define
-// a senha e ativa o usuário; não abre sessão (ele entra pelo login). Responde
-// 204, ou 400 para um link inválido, expirado, já usado ou substituído por um
-// reenvio. Dois envios do mesmo link ao mesmo tempo: um leva 204 e o outro,
+// a senha, ativa o usuário e abre a sessão, como o login. Responde 200 com
+// `{ user }` (`sessionResponseSchema`), ou 400 para um link inválido,
+// expirado, já usado ou substituído por um reenvio. Dois envios do mesmo link ao mesmo tempo: um leva 204 e o outro,
 // 409 (repetir dá 400, o link já foi usado).
 export const firstAccessRequestSchema = z.object({
   token: z.string().min(1).max(MAX_FIRST_ACCESS_TOKEN_LENGTH),

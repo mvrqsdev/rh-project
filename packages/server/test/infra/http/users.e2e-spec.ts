@@ -9,6 +9,7 @@ import { OutboxRelay } from '@nestjs/outbox';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import {
+  sessionResponseSchema,
   type UserDTO,
   userListResponseSchema,
   userResponseSchema,
@@ -110,6 +111,14 @@ describe('Usuários (e2e)', () => {
 
   function http() {
     return request(app!.getHttpServer());
+  }
+
+  /** O `__Host-sid=…` do Set-Cookie da resposta. */
+  function sessionCookie(response: request.Response): string {
+    const setCookie = [response.headers['set-cookie'] ?? []].flat();
+    const cookie = setCookie.find((value) => value.startsWith('__Host-sid='));
+    expect(cookie).toBeDefined();
+    return cookie!.split(';')[0];
   }
 
   /** Requisição de admin, vinda do web. */
@@ -243,9 +252,17 @@ describe('Usuários (e2e)', () => {
 
       // Senha curta: recusada sem gastar o link.
       await firstAccess(token, 'curta').expect(400);
-      const done = await firstAccess(token, 'senha-nova-123').expect(204);
-      // Não abre sessão: o usuário entra pelo login.
-      expect(done.headers['set-cookie']).toBeUndefined();
+      const done = await firstAccess(token, 'senha-nova-123').expect(200);
+      // Já entra: a resposta é a do login, e o cookie abre a sessão.
+      expect(sessionResponseSchema.parse(done.body).user).toEqual({
+        id: created.id,
+        name: 'Ana Souza',
+        email,
+        isAdmin: true,
+      });
+      const cookie = sessionCookie(done);
+      const me = await http().get('/auth/me').set('Cookie', cookie).expect(200);
+      expect(sessionResponseSchema.parse(me.body).user.id).toBe(created.id);
 
       await login(email, 'senha-nova-123').expect(200);
       const after = await asAdmin('get', `/users/${created.id}`).expect(200);
@@ -314,7 +331,7 @@ describe('Usuários (e2e)', () => {
 
       expect(newToken).not.toBe(oldToken);
       await firstAccess(oldToken, 'senha-nova-123').expect(400);
-      await firstAccess(newToken, 'senha-nova-123').expect(204);
+      await firstAccess(newToken, 'senha-nova-123').expect(200);
     });
 
     it('409 para quem já fez o primeiro acesso, 404 para quem não existe', async () => {
@@ -373,7 +390,7 @@ describe('Usuários (e2e)', () => {
 
       const newToken = await firstAccessToken(email);
       await firstAccess(oldToken, 'senha-nova-123').expect(400);
-      await firstAccess(newToken, 'senha-nova-123').expect(204);
+      await firstAccess(newToken, 'senha-nova-123').expect(200);
       await login(email, 'senha-nova-123').expect(200);
     });
 

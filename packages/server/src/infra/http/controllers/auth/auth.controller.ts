@@ -111,18 +111,23 @@ export class AuthController {
 
   /**
    * Primeiro acesso: define a senha com o token do link do e-mail de
-   * cadastro. O link deixa de valer e o usuário passa a ativo. Não abre
-   * sessão: ele entra pelo login, como depois do reset.
+   * cadastro. O link deixa de valer, o usuário passa a ativo e já entra: a
+   * sessão abre como no login.
    */
   @Public()
   @UseGuards(ThrottlerGuard)
   @SkipThrottle({ email: true })
   @Post('first-access')
-  @HttpCode(HttpStatus.NO_CONTENT)
-  async firstAccess(@Body() body: FirstAccessDto): Promise<void> {
+  @HttpCode(HttpStatus.OK)
+  async firstAccess(@Body() body: FirstAccessDto): Promise<SessionResponse> {
     const result = await this.completeFirstAccess.execute(body);
     if (result.isLeft()) {
       throw new BadRequestException(result.value.message);
     }
+
+    const { user } = result.value;
+    await this.signInService.signIn(user.id.toString(), { method: 'password' });
+
+    return AuthUserPresenter.toHTTP(user);
   }
 }
