@@ -1,4 +1,5 @@
 import { type Either, left, right } from '../../../../core/either';
+import { ConcurrentUpdateError } from '../../../../core/errors/errors/concurrent-update-error';
 import type { User } from '../../enterprise/entities/user';
 import { PasswordHasher } from '../cryptography/password-hasher';
 import { UsersRepository } from '../repositories/users-repository';
@@ -45,7 +46,16 @@ export class AuthenticateUserService {
       this.passwordHasher.needsRehash(user.passwordHash)
     ) {
       user.changePasswordHash(await this.passwordHasher.hash(password));
-      await this.usersRepository.save(user);
+      try {
+        await this.usersRepository.save(user);
+      } catch (error) {
+        // Outra requisição alterou o usuário (outro login fazendo o mesmo
+        // rehash, uma edição do admin): a senha confere, então o login vale.
+        // O rehash fica para o próximo login.
+        if (!(error instanceof ConcurrentUpdateError)) {
+          throw error;
+        }
+      }
     }
 
     return right({ user });

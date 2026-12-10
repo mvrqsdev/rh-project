@@ -125,7 +125,7 @@ export class User extends AggregateRoot<UserProps> {
 
   /**
    * Volta a entrar no sistema. Quem nunca definiu a senha volta para o
-   * primeiro acesso (o link pendente continua valendo até expirar).
+   * primeiro acesso, sem link: o service manda um novo (`resendFirstAccess`).
    */
   activate(): void {
     if (this.props.status !== 'INACTIVE') return;
@@ -135,9 +135,14 @@ export class User extends AggregateRoot<UserProps> {
     this.touch();
   }
 
+  /**
+   * Derruba também o link de primeiro acesso pendente: o convite pode ter
+   * ido para a pessoa errada, e reativar não pode fazê-lo valer de novo.
+   */
   deactivate(): void {
     if (this.props.status === 'INACTIVE') return;
     this.props.status = 'INACTIVE';
+    this.props.firstAccessToken = null;
     this.touch();
   }
 

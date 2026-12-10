@@ -63,7 +63,8 @@ export class EditUserService {
       return left(new InvalidUserNameError());
     }
 
-    if (actorId === userId && user.isAdmin && !isAdmin) {
+    // O id da URL pode vir em maiúsculas: compara com o id canônico.
+    if (user.id.toString() === actorId && user.isAdmin && !isAdmin) {
       return left(
         new NotAllowedError(
           'Você não pode remover o seu próprio perfil de administrador.',

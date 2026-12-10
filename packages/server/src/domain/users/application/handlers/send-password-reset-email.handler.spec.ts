@@ -76,6 +76,21 @@ describe('SendPasswordResetEmailHandler', () => {
     expect(emailSender.sent).toEqual([]);
   });
 
+  it('não envia para o endereço anterior se o admin trocou o e-mail', async () => {
+    const user = User.create({
+      name: 'Maria',
+      email: 'maria@exemplo.com',
+      passwordHash: 'hashed:senha',
+    });
+    await usersRepository.create(user);
+    const requested = event(user);
+    user.changeEmail('nova@exemplo.com');
+
+    await sut.handle(requested);
+
+    expect(emailSender.sent).toEqual([]);
+  });
+
   it('não envia para um usuário que não existe mais', async () => {
     const user = User.create({
       name: 'Maria',

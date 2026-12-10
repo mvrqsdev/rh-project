@@ -184,13 +184,14 @@ describe('User', () => {
       expect(user.status).toBe('ACTIVE');
     });
 
-    it('reativar quem nunca definiu a senha volta para o primeiro acesso', () => {
+    it('reativar quem nunca definiu a senha volta para o primeiro acesso, sem o link antigo', () => {
       const user = invite();
 
       user.deactivate();
       user.activate();
 
       expect(user.status).toBe('PENDING_FIRST_ACCESS');
+      expect(user.firstAccessToken).toBeNull();
     });
 
     it('ativar quem já está ativo ou pendente não muda nada', () => {

@@ -143,6 +143,19 @@ describe('EditUserService', () => {
     expect(admin.isAdmin).toBe(true);
   });
 
+  it('o admin não tira o próprio perfil com o id da URL em maiúsculas', async () => {
+    const admin = makeUser({ isAdmin: true });
+    await users.create(admin);
+
+    const result = await sut.execute({
+      ...request(admin, { isAdmin: false }),
+      userId: admin.id.toString().toUpperCase(),
+      actorId: admin.id.toString(),
+    });
+
+    expect(result.value).toBeInstanceOf(NotAllowedError);
+  });
+
   it('o admin edita o próprio nome mantendo o perfil', async () => {
     const admin = makeUser({ isAdmin: true });
     await users.create(admin);

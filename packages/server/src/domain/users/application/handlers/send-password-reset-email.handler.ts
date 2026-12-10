@@ -22,7 +22,9 @@ export class SendPasswordResetEmailHandler implements EventHandler<PasswordReset
     }
 
     const user = await this.usersRepository.findById(payload.userId);
-    if (!user?.isActive) {
+    // E-mail trocado por um admin depois do pedido: o link já não vale (o
+    // pacote confere o endereço) e não deve ir para o endereço anterior.
+    if (!user?.isActive || user.email !== payload.email) {
       return;
     }
 
