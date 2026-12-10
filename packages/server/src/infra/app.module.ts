@@ -7,6 +7,7 @@ import { EnvModule } from './env/env.module';
 import { EventsModule } from './events/events.module';
 import { HttpModule } from './http/http.module';
 import { EmailModule } from './mail/email.module';
+import { FileStorageModule } from './storage/file-storage.module';
 
 @Module({
   imports: [
@@ -22,6 +23,7 @@ import { EmailModule } from './mail/email.module';
     EventsModule,
     DatabaseModule,
     EmailModule,
+    FileStorageModule,
     HttpModule,
   ],
 })

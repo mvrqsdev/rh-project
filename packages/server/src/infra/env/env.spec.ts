@@ -5,8 +5,15 @@ const MAIL = {
   SMTP_URL: 'smtp://localhost:1025',
   MAIL_FROM: 'RH <nao-responda@rh.local>',
 };
+// Variáveis obrigatórias do storage.
+const S3 = {
+  S3_REGION: 'us-east-1',
+  S3_BUCKET: 'rh-documents',
+  S3_ACCESS_KEY_ID: 'key',
+  S3_SECRET_ACCESS_KEY: 'secret',
+};
 // Tudo que o schema exige, para os testes que mudam uma variável só.
-const REQUIRED = { DATABASE_URL, ...MAIL };
+const REQUIRED = { DATABASE_URL, ...MAIL, ...S3 };
 
 describe('envSchema', () => {
   it('aplica os defaults de PORT e NODE_ENV', () => {
@@ -41,12 +48,12 @@ describe('envSchema', () => {
   });
 
   it('exige DATABASE_URL', () => {
-    expect(() => envSchema.parse(MAIL)).toThrow();
+    expect(() => envSchema.parse({ ...MAIL, ...S3 })).toThrow();
   });
 
   it('rejeita DATABASE_URL que não é URL', () => {
     expect(() =>
-      envSchema.parse({ ...MAIL, DATABASE_URL: 'não-é-url' }),
+      envSchema.parse({ ...REQUIRED, DATABASE_URL: 'não-é-url' }),
     ).toThrow();
   });
 
@@ -55,9 +62,9 @@ describe('envSchema', () => {
       'postgresql://rh:rh@localhost:5432/rh?schema=public',
       'postgres://rh:rh@db.exemplo.com:5432/rh',
     ]) {
-      expect(envSchema.parse({ ...MAIL, DATABASE_URL: url }).DATABASE_URL).toBe(
-        url,
-      );
+      expect(
+        envSchema.parse({ ...REQUIRED, DATABASE_URL: url }).DATABASE_URL,
+      ).toBe(url);
     }
   });
 
@@ -66,7 +73,9 @@ describe('envSchema', () => {
       'https://www.google.com',
       'mysql://rh:rh@localhost:3306/rh',
     ]) {
-      expect(() => envSchema.parse({ ...MAIL, DATABASE_URL: url })).toThrow();
+      expect(() =>
+        envSchema.parse({ ...REQUIRED, DATABASE_URL: url }),
+      ).toThrow();
     }
   });
 
@@ -132,6 +141,44 @@ describe('envSchema', () => {
       expect(() =>
         envSchema.parse({ ...REQUIRED, OUTBOX_RELAY: 'false' }),
       ).toThrow();
+    });
+  });
+
+  describe('storage (S3)', () => {
+    it('aceita a configuração da AWS, sem S3_ENDPOINT', () => {
+      expect(envSchema.parse(REQUIRED).S3_ENDPOINT).toBeUndefined();
+    });
+
+    it('trata S3_ENDPOINT vazio como ausente', () => {
+      expect(
+        envSchema.parse({ ...REQUIRED, S3_ENDPOINT: '' }).S3_ENDPOINT,
+      ).toBeUndefined();
+    });
+
+    it('aceita S3_ENDPOINT http ou https (SeaweedFS, R2)', () => {
+      for (const url of [
+        'http://localhost:8333',
+        'https://abc123.r2.cloudflarestorage.com',
+      ]) {
+        expect(
+          envSchema.parse({ ...REQUIRED, S3_ENDPOINT: url }).S3_ENDPOINT,
+        ).toBe(url);
+      }
+    });
+
+    it('rejeita S3_ENDPOINT que não é URL http(s)', () => {
+      for (const url of ['localhost:8333', 'ftp://storage.exemplo.com']) {
+        expect(() =>
+          envSchema.parse({ ...REQUIRED, S3_ENDPOINT: url }),
+        ).toThrow();
+      }
+    });
+
+    it.each(Object.keys(S3))('exige %s', (key) => {
+      expect(() =>
+        envSchema.parse({ ...REQUIRED, [key]: undefined }),
+      ).toThrow();
+      expect(() => envSchema.parse({ ...REQUIRED, [key]: '' })).toThrow();
     });
   });
 });
