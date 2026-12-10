@@ -86,6 +86,10 @@ export function CompanyPicker({
           placeholder="Filtrar empresas"
           value={filter}
           onChange={(event) => setFilter(event.target.value)}
+          // Dentro do formulário do usuário: Enter aqui não pode enviá-lo.
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') event.preventDefault();
+          }}
           className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm"
         />
       )}

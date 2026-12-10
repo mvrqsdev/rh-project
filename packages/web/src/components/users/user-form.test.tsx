@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/lib/api/client';
 import { listAllCompanies } from '@/lib/api/companies';
 import { createUser, updateUser } from '@/lib/api/users';
-import { takeFlash } from '@/lib/flash';
+import { clearFlash, peekFlash } from '@/lib/flash';
 import {
   makeAuthUser,
   makeCompany,
@@ -40,7 +40,7 @@ beforeEach(() => {
     merya,
     outraInativa,
   ]);
-  takeFlash();
+  clearFlash();
 });
 
 afterEach(() => {
@@ -97,7 +97,7 @@ describe('UserForm', () => {
       isAdmin: true,
       companyIds: [merya.id, cdip.id],
     });
-    expect(takeFlash()).toBe(
+    expect(peekFlash()).toBe(
       'Carla Dias foi cadastrado. O link de primeiro acesso foi enviado para carla@rh.test.',
     );
   });
@@ -211,7 +211,10 @@ describe('UserForm', () => {
         companyIds: [antiga.id, merya.id],
       }),
     );
-    expect(takeFlash()).toBe('Alterações em Bruno Lima salvas.');
+    await waitFor(() =>
+      expect(navigation.push).toHaveBeenCalledWith('/usuarios'),
+    );
+    expect(peekFlash()).toBe('Alterações em Bruno Lima salvas.');
   });
 
   it('desmarcar a empresa desativada remove o vínculo', async () => {
@@ -278,5 +281,114 @@ describe('UserForm', () => {
         'Trocar o e-mail manda um novo link de primeiro acesso para o endereço novo.',
       ),
     ).toBeInTheDocument();
+  });
+
+  it('nome recusado pelo server aparece no campo de nome', async () => {
+    vi.mocked(createUser).mockRejectedValue(
+      new ApiError(
+        400,
+        'O nome do usuário é obrigatório e tem até 200 caracteres.',
+      ),
+    );
+    renderWithClient(<UserForm />, { session: me });
+    await screen.findByRole('group', { name: 'Empresas vinculadas' });
+    await fillNew();
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Cadastrar e enviar acesso' }),
+    );
+
+    expect(
+      await screen.findByText(
+        'O nome do usuário é obrigatório e tem até 200 caracteres.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('Nome')).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    );
+  });
+
+  it('403 do próprio perfil vai para o campo; o do guard, para o topo', async () => {
+    const other = makeUser({ isAdmin: true });
+    vi.mocked(updateUser)
+      .mockRejectedValueOnce(
+        new ApiError(
+          403,
+          'Você não pode remover o seu próprio perfil de administrador.',
+        ),
+      )
+      .mockRejectedValueOnce(new ApiError(403, 'Apenas administradores.'));
+    renderWithClient(<UserForm user={other} />, { session: me });
+    await screen.findByRole('group', { name: 'Empresas vinculadas' });
+    const save = screen.getByRole('button', { name: 'Salvar alterações' });
+
+    await userEvent.click(save);
+    expect(
+      await screen.findByText(
+        'Você não pode remover o seu próprio perfil de administrador.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    await userEvent.click(save);
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Apenas administradores.',
+    );
+  });
+
+  it('editando a si mesmo, atualiza também a sessão', async () => {
+    const self = makeUser({ id: me.id, isAdmin: true, name: 'Ana Admin' });
+    vi.mocked(updateUser).mockResolvedValue(self);
+    const { client } = renderWithClient(<UserForm user={self} />, {
+      session: me,
+    });
+    const invalidate = vi.spyOn(client, 'invalidateQueries');
+    await screen.findByRole('group', { name: 'Empresas vinculadas' });
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Salvar alterações' }),
+    );
+
+    await waitFor(() =>
+      expect(navigation.push).toHaveBeenCalledWith('/usuarios'),
+    );
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['session'] });
+  });
+
+  it('o botão continua ocupado até a lista abrir (sem segundo envio)', async () => {
+    vi.mocked(createUser).mockResolvedValue(makeUser());
+    renderWithClient(<UserForm />, { session: me });
+    await screen.findByRole('group', { name: 'Empresas vinculadas' });
+    await fillNew();
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Cadastrar e enviar acesso' }),
+    );
+
+    await waitFor(() => expect(navigation.push).toHaveBeenCalled());
+    expect(
+      screen.getByRole('button', { name: 'Cadastrar e enviar acesso' }),
+    ).toBeDisabled();
+    expect(createUser).toHaveBeenCalledTimes(1);
+  });
+
+  it('Enter no filtro de empresas não envia o formulário', async () => {
+    vi.mocked(listAllCompanies).mockResolvedValue(
+      ['A', 'B', 'C', 'D', 'E', 'F', 'G'].map((name) =>
+        makeCompany({ name: `Empresa ${name}` }),
+      ),
+    );
+    renderWithClient(<UserForm />, { session: me });
+    await fillNew();
+
+    await userEvent.type(
+      await screen.findByLabelText('Filtrar empresas'),
+      'G{Enter}',
+    );
+
+    const picker = screen.getByRole('group', { name: 'Empresas vinculadas' });
+    expect(within(picker).getAllByRole('checkbox')).toHaveLength(1);
+    expect(createUser).not.toHaveBeenCalled();
   });
 });

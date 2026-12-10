@@ -2,9 +2,9 @@
 
 import {
   type ListUsersQuery,
-  USER_STATUSES,
+  listUsersQuerySchema,
   type UserDTO,
-  type UserStatus,
+  USER_STATUSES,
 } from '@rh/contracts';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
@@ -18,24 +18,36 @@ import { Spinner } from '@/components/ui/spinner';
 import { changeUserStatus, resendFirstAccess } from '@/lib/api/users';
 import { useSessionUser } from '@/lib/auth/session';
 import { errorMessage } from '@/lib/errors';
-import { takeFlash } from '@/lib/flash';
+import { peekFlash } from '@/lib/flash';
 import { USERS_KEY, useAllCompanies, useUsersList } from '@/lib/users/queries';
 import { USER_STATUS_LABELS, UserStatusBadge } from './user-status';
 
 export const USERS_PER_PAGE = 20;
 
-/** Os filtros vêm da URL: voltar para a lista mantém a busca e a página. */
-function queryFromParams(params: URLSearchParams): ListUsersQuery {
-  const page = Number(params.get('page'));
-  const status = params.get('status');
+const { shape } = listUsersQuerySchema;
+
+/** Um valor da URL validado pelo contrato; inválido ou vazio, fica de fora. */
+function param<T>(
+  schema: { safeParse(value: unknown): { success: boolean; data?: T } },
+  value: string | null,
+): T | undefined {
+  if (value === null || value.trim() === '') return undefined;
+  const result = schema.safeParse(value.trim());
+  return result.success ? result.data : undefined;
+}
+
+/**
+ * Os filtros vêm da URL: o voltar do navegador mantém a busca e a página.
+ * Um valor fora do contrato (página além do limite, empresa que não é UUID)
+ * é ignorado, em vez de virar um 400 que a tela não conseguiria limpar.
+ */
+export function queryFromParams(params: URLSearchParams): ListUsersQuery {
   return {
-    page: Number.isInteger(page) && page > 1 ? page : 1,
+    page: param(shape.page, params.get('page')) ?? 1,
     perPage: USERS_PER_PAGE,
-    search: params.get('search')?.trim() || undefined,
-    status: USER_STATUSES.includes(status as UserStatus)
-      ? (status as UserStatus)
-      : undefined,
-    companyId: params.get('companyId') || undefined,
+    search: param(shape.search, params.get('search')),
+    status: param(shape.status, params.get('status')),
+    companyId: param(shape.companyId, params.get('companyId'))?.toLowerCase(),
   };
 }
 
@@ -53,7 +65,7 @@ export function UsersList() {
     tone: 'success' | 'error';
     message: string;
   } | null>(() => {
-    const flash = takeFlash();
+    const flash = peekFlash();
     return flash ? { tone: 'success', message: flash } : null;
   });
   const [pending, setPending] = useState<PendingAction>(null);
@@ -188,7 +200,21 @@ export function UsersList() {
           </Button>
         </div>
       ) : users.data.users.length === 0 ? (
-        <p className="text-sm text-zinc-600">Nenhum usuário encontrado.</p>
+        <div className="flex flex-col gap-4">
+          <p className="text-sm text-zinc-600">
+            {users.data.total > 0
+              ? 'Não há usuários nesta página.'
+              : 'Nenhum usuário encontrado.'}
+          </p>
+          {/* Página além do fim (ex.: o último da página foi filtrado fora):
+              a paginação continua para voltar. */}
+          <Pagination
+            page={users.data.page}
+            perPage={users.data.perPage}
+            total={users.data.total}
+            onChange={(page) => navigate({ page: String(page) })}
+          />
+        </div>
       ) : (
         <>
           <div className="overflow-x-auto rounded-lg border border-zinc-200 bg-white">
@@ -255,6 +281,9 @@ export function UsersList() {
                                 resend.isPending &&
                                 resend.variables?.id === user.id
                               }
+                              // Um reenvio por vez: cada um invalida o link
+                              // anterior.
+                              disabled={resend.isPending}
                               onClick={() => resend.mutate(user)}
                             >
                               Reenviar acesso

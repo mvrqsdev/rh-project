@@ -43,8 +43,7 @@ export function EditUser() {
         </h1>
         <UserStatusBadge status={user.data.status} />
       </div>
-      {/* key: um usuário recarregado do server recomeça o formulário. */}
-      <UserForm key={user.data.updatedAt ?? user.data.id} user={user.data} />
+      <UserForm key={user.data.id} user={user.data} />
     </div>
   );
 }

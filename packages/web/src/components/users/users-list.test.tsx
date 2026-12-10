@@ -7,7 +7,7 @@ import {
   listUsers,
   resendFirstAccess,
 } from '@/lib/api/users';
-import { setFlash } from '@/lib/flash';
+import { clearFlash, setFlash } from '@/lib/flash';
 import {
   makeAuthUser,
   makeCompany,
@@ -70,6 +70,7 @@ function row(name: string): HTMLElement {
 }
 
 beforeEach(() => {
+  clearFlash();
   navigation.searchParams = new URLSearchParams();
   vi.mocked(listAllCompanies).mockResolvedValue([antiga, merya]);
 });
@@ -272,5 +273,82 @@ describe('UsersList', () => {
     expect(
       await screen.findByText('Nenhum usuário encontrado.'),
     ).toBeInTheDocument();
+  });
+
+  it('ignora filtros inválidos na URL, sem mandar para a API', async () => {
+    navigation.searchParams = new URLSearchParams(
+      'page=999999&status=talvez&companyId=nao-e-uuid&search=%20%20',
+    );
+    respondWith();
+    renderWithClient(<UsersList />, { session: me });
+    await screen.findByText('Bruno Lima');
+
+    expect(listUsers).toHaveBeenCalledWith(
+      {
+        page: 1,
+        perPage: 20,
+        search: undefined,
+        status: undefined,
+        companyId: undefined,
+      },
+      expect.anything(),
+    );
+  });
+
+  it('página além do fim: avisa e volta para a última', async () => {
+    navigation.searchParams = new URLSearchParams('page=9');
+    vi.mocked(listUsers).mockResolvedValue({
+      users: [],
+      total: 45,
+      page: 9,
+      perPage: 20,
+    });
+    renderWithClient(<UsersList />, { session: me });
+
+    expect(
+      await screen.findByText('Não há usuários nesta página.'),
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Anterior' }));
+
+    expect(navigation.replace).toHaveBeenCalledWith('/usuarios?page=3');
+  });
+
+  it('um reenvio por vez', async () => {
+    const other = makeUser({ name: 'Eva Melo', status: 'pending' });
+    respondWith([pending, other]);
+    vi.mocked(resendFirstAccess).mockReturnValue(new Promise(() => {}));
+    renderWithClient(<UsersList />, { session: me });
+
+    await userEvent.click(
+      await screen.findByRole('button', {
+        name: 'Reenviar primeiro acesso para Carla Dias',
+      }),
+    );
+
+    expect(
+      screen.getByRole('button', {
+        name: 'Reenviar primeiro acesso para Eva Melo',
+      }),
+    ).toBeDisabled();
+  });
+
+  it('a confirmação devolve o foco ao botão que a abriu', async () => {
+    respondWith();
+    renderWithClient(<UsersList />, { session: me });
+    const button = await screen.findByRole('button', {
+      name: 'Desativar Bruno Lima',
+    });
+
+    await userEvent.click(button);
+    expect(screen.getByRole('button', { name: 'Cancelar' })).toHaveFocus();
+    // Tab não sai do diálogo.
+    await userEvent.tab();
+    await userEvent.tab();
+    expect(screen.getByRole('alertdialog')).toContainElement(
+      document.activeElement as HTMLElement,
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(button).toHaveFocus();
   });
 });

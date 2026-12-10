@@ -10,6 +10,7 @@ import {
 import { useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useState } from 'react';
 import { Controller, type UseFormSetError, useForm } from 'react-hook-form';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -43,7 +44,9 @@ export function applyUserError(
     if (error.status === 400 && /nome/i.test(message)) {
       return setError('name', { message }, { shouldFocus: true });
     }
-    if (error.status === 403 && /administrador/i.test(message)) {
+    // Só o 403 do próprio perfil é deste campo; o do guard ("Apenas
+    // administradores.", perfil tirado por outro admin) vai para o topo.
+    if (error.status === 403 && /próprio perfil/i.test(message)) {
       return setError('isAdmin', { message });
     }
   }
@@ -63,6 +66,8 @@ export function UserForm({ user }: UserFormProps) {
   const isMe = user !== undefined && user.id === me?.id;
   // O admin não tira o próprio perfil de administrador (o server recusa: 403).
   const lockAdmin = isMe && user.isAdmin;
+  // Entre salvar e a lista abrir, o botão continua ocupado (sem segundo envio).
+  const [redirecting, setRedirecting] = useState(false);
 
   const {
     register,
@@ -85,7 +90,13 @@ export function UserForm({ user }: UserFormProps) {
       const saved = user
         ? await updateUser(user.id, values)
         : await createUser(values);
-      await queryClient.invalidateQueries({ queryKey: USERS_KEY });
+      setRedirecting(true);
+      // Marca como velhos sem buscar agora: a lista busca ao abrir, e o
+      // detalhe na tela não recarrega o formulário no meio da navegação.
+      await queryClient.invalidateQueries({
+        queryKey: USERS_KEY,
+        refetchType: 'none',
+      });
       if (isMe) {
         await queryClient.invalidateQueries({ queryKey: SESSION_QUERY_KEY });
       }
@@ -96,6 +107,7 @@ export function UserForm({ user }: UserFormProps) {
       );
       router.push('/usuarios');
     } catch (error) {
+      setRedirecting(false);
       applyUserError(error, setError);
     }
   }
@@ -181,7 +193,7 @@ export function UserForm({ user }: UserFormProps) {
       )}
 
       <div className="flex gap-3">
-        <Button type="submit" loading={isSubmitting}>
+        <Button type="submit" loading={isSubmitting || redirecting}>
           {user ? 'Salvar alterações' : 'Cadastrar e enviar acesso'}
         </Button>
         <Link

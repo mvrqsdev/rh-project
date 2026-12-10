@@ -49,6 +49,11 @@ describe('FirstAccessForm', () => {
       password: 'senha-nova-123',
     });
     expect(client.getQueryData(SESSION_QUERY_KEY)).toEqual(user);
+    // O formulário some: um segundo clique não reenvia o link já gasto.
+    expect(screen.getByRole('status')).toHaveTextContent('Entrando…');
+    expect(
+      screen.queryByRole('button', { name: 'Definir senha e entrar' }),
+    ).not.toBeInTheDocument();
   });
 
   it('link expirado, usado ou substituído: orienta a pedir o reenvio à TI', async () => {

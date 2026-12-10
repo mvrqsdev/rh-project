@@ -1,6 +1,6 @@
 'use client';
 
-import { type ReactNode, useEffect, useId } from 'react';
+import { type ReactNode, useEffect, useId, useRef } from 'react';
 import { Button, type ButtonVariant } from './button';
 
 export interface ConfirmDialogProps {
@@ -28,11 +28,52 @@ export function ConfirmDialog({
 }: ConfirmDialogProps) {
   const titleId = useId();
   const descriptionId = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+
+  // Ao abrir, o foco vai para "Cancelar" (a opção segura); ao fechar, volta
+  // para quem abriu (o botão da linha).
+  useEffect(() => {
+    if (!open) return;
+    const opener = document.activeElement;
+    cancelRef.current?.focus();
+    return () => {
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape' && !loading) onCancel();
+      if (event.key === 'Escape' && !loading) {
+        onCancel();
+        return;
+      }
+      // Tab fica dentro do diálogo (aria-modal).
+      if (event.key === 'Tab' && dialogRef.current) {
+        const buttons = [
+          ...dialogRef.current.querySelectorAll<HTMLButtonElement>(
+            'button:not(:disabled)',
+          ),
+        ];
+        if (buttons.length === 0) {
+          event.preventDefault();
+          return;
+        }
+        const first = buttons[0];
+        const last = buttons[buttons.length - 1];
+        const inside = dialogRef.current.contains(document.activeElement);
+        if (event.shiftKey && (document.activeElement === first || !inside)) {
+          event.preventDefault();
+          last.focus();
+        } else if (
+          !event.shiftKey &&
+          (document.activeElement === last || !inside)
+        ) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
     }
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
@@ -43,6 +84,8 @@ export function ConfirmDialog({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-900/40 p-4">
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         role="alertdialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -60,7 +103,7 @@ export function ConfirmDialog({
             variant="secondary"
             onClick={onCancel}
             disabled={loading}
-            autoFocus
+            ref={cancelRef}
           >
             Cancelar
           </Button>

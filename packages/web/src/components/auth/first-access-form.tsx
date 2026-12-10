@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { Alert } from '@/components/ui/alert';
+import { Spinner } from '@/components/ui/spinner';
 import { ApiError } from '@/lib/api/client';
 import { completeFirstAccess } from '@/lib/api/users';
 import { SESSION_QUERY_KEY } from '@/lib/auth/session';
@@ -22,10 +23,17 @@ export function FirstAccessForm() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const [invalid, setInvalid] = useState(!token);
+  // Senha definida: troca o formulário pelo "Entrando…", para um segundo
+  // clique não reenviar o link já gasto (400) enquanto o início carrega.
+  const [entering, setEntering] = useState(false);
 
   async function submit(password: string) {
     try {
       const user = await completeFirstAccess({ token: token!, password });
+      setEntering(true);
+      // Outra pessoa pode ter estado logada neste navegador: nada do cache
+      // dela fica para o usuário novo.
+      queryClient.clear();
       queryClient.setQueryData(SESSION_QUERY_KEY, user);
       router.replace('/');
     } catch (error) {
@@ -37,6 +45,8 @@ export function FirstAccessForm() {
       throw error;
     }
   }
+
+  if (entering) return <Spinner label="Entrando…" />;
 
   if (invalid) {
     return (

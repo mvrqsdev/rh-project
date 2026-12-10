@@ -14,7 +14,7 @@ export function Pagination({
   onChange,
 }: PaginationProps) {
   const pages = Math.max(1, Math.ceil(total / perPage));
-  if (pages <= 1) return null;
+  if (pages <= 1 && page <= 1) return null;
 
   return (
     <nav
@@ -24,7 +24,8 @@ export function Pagination({
       <Button
         variant="secondary"
         disabled={page <= 1}
-        onClick={() => onChange(page - 1)}
+        // Além do fim (ex.: ?page=9 de 3), volta direto para a última.
+        onClick={() => onChange(Math.min(page - 1, pages))}
       >
         Anterior
       </Button>

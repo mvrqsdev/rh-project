@@ -22,6 +22,9 @@ export function useUser(id: string) {
   return useQuery({
     queryKey: [...USERS_KEY, 'detail', id],
     queryFn: ({ signal }) => getUser(id, signal),
+    // O formulário de edição começa destes dados: buscar de novo ao voltar
+    // para a aba não deve apagar o que o admin está digitando.
+    refetchOnWindowFocus: false,
   });
 }
 
