@@ -265,13 +265,14 @@ O link vai no payload da mensagem do outbox até o e-mail sair, normalmente por 
 
 ### Rotas
 
-| Rota                         | Acesso  | O que faz                                                                                                                            |
-| ---------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `POST /auth/login`           | Pública | Confere e-mail e senha e grava o cookie. 200 com `{ user }`; 401 com a mesma mensagem para e-mail sem conta, senha errada e inativo. |
-| `POST /auth/logout`          | Pública | Encerra a sessão deste navegador e apaga o cookie. Sempre 204, também com a sessão já expirada.                                      |
-| `GET /auth/me`               | Logado  | O usuário logado: `{ user }`. 401 sem sessão.                                                                                        |
-| `POST /auth/forgot-password` | Pública | Sempre 202, sem corpo, exista o e-mail ou não. O link sai pelo outbox.                                                               |
-| `POST /auth/reset-password`  | Pública | Troca a senha com o token do link: 204, ou 400 para link inválido, expirado ou já usado. Derruba todas as sessões do usuário.        |
+| Rota                         | Acesso  | O que faz                                                                                                                             |
+| ---------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /auth/login`           | Pública | Confere e-mail e senha e grava o cookie. 200 com `{ user }`; 401 com a mesma mensagem para e-mail sem conta, senha errada e inativo.  |
+| `POST /auth/logout`          | Pública | Encerra a sessão deste navegador e apaga o cookie. Sempre 204, também com a sessão já expirada.                                       |
+| `GET /auth/me`               | Logado  | O usuário logado: `{ user }`. 401 sem sessão.                                                                                         |
+| `POST /auth/forgot-password` | Pública | Sempre 202, sem corpo, exista o e-mail ou não. O link sai pelo outbox.                                                                |
+| `POST /auth/reset-password`  | Pública | Troca a senha com o token do link: 204, ou 400 para link inválido, expirado ou já usado. Derruba todas as sessões do usuário.         |
+| `POST /auth/first-access`    | Pública | Primeiro acesso: define a senha com o token do e-mail de cadastro e ativa o usuário. 204, ou 400 para link inválido. Não abre sessão. |
 
 Os corpos e as respostas seguem os contratos de `@rh/contracts` (`signInRequestSchema`, `sessionResponseSchema`, `forgotPasswordRequestSchema`, `resetPasswordRequestSchema`). A senha nova tem pelo menos 8 caracteres (`MIN_PASSWORD_LENGTH`) e até 4096 bytes em UTF-8 (`fitsPasswordHash`, o limite do hash).
 
@@ -283,10 +284,10 @@ Os corpos e as respostas seguem os contratos de `@rh/contracts` (`signInRequestS
 
 Com o [`@nestjs/throttler`](https://docs.nestjs.com/security/rate-limiting) (`src/infra/http/throttling.ts`):
 
-| Rota                                   | Limite                                                       |
-| -------------------------------------- | ------------------------------------------------------------ |
-| `/auth/login` e `/auth/reset-password` | 10 por minuto, por IP                                        |
-| `/auth/forgot-password`                | 5 a cada 15 minutos por IP, e 3 por hora para o mesmo e-mail |
+| Rota                                                         | Limite                                                       |
+| ------------------------------------------------------------ | ------------------------------------------------------------ |
+| `/auth/login`, `/auth/reset-password` e `/auth/first-access` | 10 por minuto, por IP                                        |
+| `/auth/forgot-password`                                      | 5 a cada 15 minutos por IP, e 3 por hora para o mesmo e-mail |
 
 - Passou do limite: 429. O limite por e-mail vale exista a conta ou não, então o 429 não revela quem tem conta. Ele impede que alguém trocando de IP encha a caixa de uma pessoa com links.
 - O login não tem limite por conta: ele deixaria qualquer um bloquear o login de outra pessoa errando a senha dela.
@@ -406,6 +407,27 @@ Os services do gerenciamento de usuários (#23) ficam em `src/domain/users/appli
 - **Empresas:** o agregado guarda os ids numa `WatchedList` (`UserCompanyList`), e o `PrismaUsersRepository` grava só os vínculos adicionados e removidos (`user_companies`). Um vínculo novo só pode ser com empresa ativa (`InvalidUserCompaniesError`). Um vínculo antigo com uma empresa desativada depois continua.
 - **O admin não se tranca para fora:** não desativa o próprio usuário nem tira o próprio perfil de administrador (`NotAllowedError`), também com o id da URL em maiúsculas. Isso não cobre dois admins tirando o perfil um do outro ao mesmo tempo: o travamento otimista é por usuário. Se todos perderem o acesso, um admin volta pelo banco.
 - **Alterações simultâneas:** como nas empresas, o `PrismaUsersRepository` usa travamento otimista pelo `updated_at` (`ConcurrentUpdateError`, 409). É isso que impede o mesmo link de primeiro acesso de ser usado duas vezes ao mesmo tempo. Um e-mail repetido, mesmo numa corrida, vira `UserAlreadyExistsError` (409).
+
+### Rotas de usuários
+
+Todas só para administradores (`@AdminOnly()` no `UsersController`): 401 sem sessão, 403 para quem não é admin. Não há exclusão.
+
+| Rota                                  | O que faz                                                                                                            |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `POST /users`                         | Cadastra pendente e manda o link de primeiro acesso. 201 com `{ user }`.                                             |
+| `GET /users`                          | Lista: `?page=1&perPage=20&search=maria&status=pending&companyId=<uuid>`. 200 com `{ users, total, page, perPage }`. |
+| `GET /users/:id`                      | Busca. 404 se não existe.                                                                                            |
+| `PUT /users/:id`                      | Edita nome, e-mail, `isAdmin` e `companyIds`.                                                                        |
+| `PATCH /users/:id/status`             | Ativa ou desativa: `{ "isActive": false }`. Desativar encerra as sessões na hora.                                    |
+| `POST /users/:id/resend-first-access` | Link novo; o anterior deixa de valer. 204.                                                                           |
+
+- **Contratos:** `userRequestSchema`, `changeUserStatusRequestSchema`, `listUsersQuerySchema`, `userResponseSchema`, `userListResponseSchema` e `firstAccessRequestSchema`, no `@rh/contracts`.
+- **Na resposta:** `status` é `pending`, `active` ou `inactive`, e `companies` traz `{ id, name, isActive }` em ordem de nome (uma consulta só para a página toda, `UserCompanies`). Nunca leva a senha nem o link.
+- **Erros:**
+  - 400: dados inválidos, ou empresa inexistente ou inativa;
+  - 403: o admin desativando a si mesmo ou tirando o próprio perfil;
+  - 404: usuário que não existe;
+  - 409: e-mail de outro usuário, reenvio para quem já fez o primeiro acesso ou está inativo, e alteração simultânea.
 
 ## Project setup
 

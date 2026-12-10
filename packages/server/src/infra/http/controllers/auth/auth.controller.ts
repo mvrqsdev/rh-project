@@ -18,7 +18,9 @@ import {
 import { SkipThrottle, Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import type { SessionResponse } from '@rh/contracts';
 import { AuthenticateUserService } from '../../../../domain/users/application/services/authenticate-user.service';
+import { CompleteFirstAccessService } from '../../../../domain/users/application/services/complete-first-access.service';
 import type { User } from '../../../../domain/users/enterprise/entities/user';
+import { FirstAccessDto } from '../../dtos/auth/first-access.dto';
 import { ForgotPasswordDto } from '../../dtos/auth/forgot-password.dto';
 import { ResetPasswordDto } from '../../dtos/auth/reset-password.dto';
 import { SignInDto } from '../../dtos/auth/sign-in.dto';
@@ -33,6 +35,7 @@ export class AuthController {
     private readonly authenticateUser: AuthenticateUserService,
     private readonly signInService: SignInService,
     private readonly passwordReset: PasswordResetService,
+    private readonly completeFirstAccess: CompleteFirstAccessService,
   ) {}
 
   /**
@@ -103,6 +106,23 @@ export class AuthController {
       throw new BadRequestException(
         'Link inválido ou expirado. Peça um novo em "Esqueci minha senha".',
       );
+    }
+  }
+
+  /**
+   * Primeiro acesso: define a senha com o token do link do e-mail de
+   * cadastro. O link deixa de valer e o usuário passa a ativo. Não abre
+   * sessão: ele entra pelo login, como depois do reset.
+   */
+  @Public()
+  @UseGuards(ThrottlerGuard)
+  @SkipThrottle({ email: true })
+  @Post('first-access')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async firstAccess(@Body() body: FirstAccessDto): Promise<void> {
+    const result = await this.completeFirstAccess.execute(body);
+    if (result.isLeft()) {
+      throw new BadRequestException(result.value.message);
     }
   }
 }

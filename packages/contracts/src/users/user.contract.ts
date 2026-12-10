@@ -1,5 +1,12 @@
 import { z } from 'zod';
 
+/**
+ * A expressão de UUID do `z.uuid()`. O DTO do server valida com ela
+ * (`@Matches`), e não com o `@IsUUID()` do class-validator, para os dois
+ * aceitarem e recusarem os mesmos ids.
+ */
+export const UUID_PATTERN: RegExp = z.regexes.uuid();
+
 /** Tamanho máximo do nome do usuário. */
 export const MAX_USER_NAME_LENGTH = 200;
 
