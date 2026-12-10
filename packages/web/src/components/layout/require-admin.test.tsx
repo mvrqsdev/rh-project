@@ -12,6 +12,13 @@ describe('RequireAdmin', () => {
     expect(screen.getByText('usuários')).toBeInTheDocument();
   });
 
+  it('espera a sessão sem mostrar a página', () => {
+    renderWithClient(<RequireAdmin>usuários</RequireAdmin>);
+
+    expect(screen.getByRole('status')).toHaveTextContent('Carregando');
+    expect(screen.queryByText('usuários')).not.toBeInTheDocument();
+  });
+
   it('bloqueia quem não é administrador', () => {
     renderWithClient(<RequireAdmin>usuários</RequireAdmin>, {
       session: makeAuthUser({ isAdmin: false }),
