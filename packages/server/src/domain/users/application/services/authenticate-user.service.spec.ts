@@ -65,7 +65,7 @@ describe('AuthenticateUserService', () => {
   });
 
   it('recusa usuário inativo com a mesma resposta, mesmo com a senha certa', async () => {
-    await givenUser({ isActive: false });
+    await givenUser({ status: 'INACTIVE' });
 
     const result = await sut.execute({
       email: 'maria@exemplo.com',

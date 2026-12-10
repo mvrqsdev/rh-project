@@ -235,7 +235,7 @@ Feita com o [`@nestjs/authentication`][nestjs-authentication], com sessão no se
 [nestjs-authentication]: https://docs.nestjs.com/security/authentication
 
 - **Toda rota exige sessão.** O guard do pacote é global. Para liberar uma rota, use `@Public()` (ex.: `/health`). Para restringir a administradores, use `@AdminOnly()` (`src/infra/auth/admin.guard.ts`): quem não é admin recebe 403.
-- **O usuário logado** chega com `@CurrentUser()`, já como o `User` do domínio. Ele é lido do banco a cada request, então um usuário inativado perde o acesso na hora.
+- **O usuário logado** chega com `@CurrentUser()`, já como o `User` do domínio. Ele é lido do banco a cada request, então um usuário inativado perde o acesso na hora. Só o status `ACTIVE` entra (veja [Usuários](#usuários)).
 - **Sessão:** dura no máximo 7 dias e cai depois de 1 dia sem uso. Logout, reset de senha e "sair de todos os dispositivos" apagam a sessão no banco, e o efeito é imediato.
 - **Senha:** hash scrypt com os parâmetros da OWASP (`PasswordHasher` do pacote). Um hash de parâmetros antigos é trocado no próximo login.
 - **CSRF e CORS** (`src/infra/configure-app.ts`): só o web (`WEB_URL`) tem CORS com cookies, e POST, PUT, PATCH e DELETE de outra origem são recusados.
@@ -246,6 +246,7 @@ Feita com o [`@nestjs/authentication`][nestjs-authentication], com sessão no se
 | Login (confere e-mail e senha)       | `src/domain/users/application/services/authenticate-user.service.ts`         |
 | Seed do admin                        | `src/domain/users/application/services/create-initial-admin.service.ts`      |
 | E-mail de reset                      | `src/domain/users/application/handlers/send-password-reset-email.handler.ts` |
+| E-mail de primeiro acesso            | `src/domain/users/application/handlers/send-first-access-email.handler.ts`   |
 | Configuração do pacote               | `src/infra/auth/authentication-options.ts`                                   |
 | Sessões e links no PostgreSQL        | `src/infra/auth/prisma-authentication.store.ts`                              |
 | Sessão do cookie → usuário           | `src/infra/auth/session-auth.ts`                                             |
@@ -380,6 +381,31 @@ Todas só para administradores (`@AdminOnly()` no `CompaniesController`): 401 se
 - **Erros:** dados inválidos (CNPJ, nome, logo) dão 400 com a mensagem do domínio; empresa que não existe dá 404; CNPJ de outra empresa dá 409. Um save recusado pelo travamento otimista também dá 409 (`ConcurrentUpdateErrorFilter`, global).
 - **Na resposta**, o `cnpj` vem sem máscara e a `logoUrl` é uma URL assinada que expira em 1h (`CompanyLogoUrls`). O web não deve guardar a URL: pede a empresa de novo.
 - **Upload:** o multer guarda o arquivo em memória e para de ler acima de 2 MB. O `LogoTooLargeFilter` troca o 413 do Nest por 400, como os outros erros da logo. Os limites ficam escritos no contrato e no domínio, e `company-limits.spec.ts` confere que são iguais.
+
+## Usuários
+
+Os services do gerenciamento de usuários (#23) ficam em `src/domain/users/application/services/`. Só administradores os usam.
+
+| Service                      | O que faz                                                                                             |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `CreateUserService`          | Cadastra pendente, sem senha, com as empresas, e manda o link de primeiro acesso.                     |
+| `EditUserService`            | Troca nome, e-mail, perfil de administrador e empresas.                                               |
+| `ChangeUserStatusService`    | Ativa ou desativa. Desativar encerra as sessões do usuário. Usuário não é excluído.                   |
+| `ResendFirstAccessService`   | Manda um link novo. O anterior deixa de valer na hora.                                                |
+| `GetUserService`             | Busca pelo id.                                                                                        |
+| `ListUsersService`           | Lista paginada (20 por página, até 100), filtrando por parte do nome ou do e-mail, status e empresa.  |
+| `CompleteFirstAccessService` | O usuário define a senha com o token do link: o link é gasto e ele passa a `ACTIVE`. Não abre sessão. |
+
+- **Status:** `PENDING_FIRST_ACCESS` (cadastrado, sem senha), `ACTIVE` (entra) e `INACTIVE` (desativado). Só `ACTIVE` faz login, recebe link de reset de senha e passa do guard. Reativar quem nunca definiu a senha volta para `PENDING_FIRST_ACCESS`.
+- **Primeiro acesso:**
+  1. O link (`WEB_URL/primeiro-acesso?token=…`) vale 48h e uma vez. O token tem 256 bits aleatórios; no banco fica só o SHA-256 (`users.first_access_token_hash`).
+  2. O cadastro gera o evento `UserCreated` e o reenvio, o `FirstAccessResent`. Os dois vão para o outbox na transação do save, e o `SendFirstAccessEmailHandler` manda o e-mail `first-access`.
+  3. O handler só manda o link que ainda vale: nada sai se, enquanto o envio esperava, o usuário definiu a senha, foi desativado, teve o e-mail trocado, recebeu um link mais novo ou o link venceu.
+  4. Como no reset, o token fica no payload do outbox até o e-mail sair.
+- **Trocar o e-mail** invalida o link pendente, que foi para o endereço anterior. Quem ainda está pendente recebe outro no endereço novo.
+- **Empresas:** o agregado guarda os ids numa `WatchedList` (`UserCompanyList`), e o `PrismaUsersRepository` grava só os vínculos adicionados e removidos (`user_companies`). Um vínculo novo só pode ser com empresa ativa (`InvalidUserCompaniesError`). Um vínculo antigo com uma empresa desativada depois continua.
+- **O admin não se tranca para fora:** não desativa o próprio usuário nem tira o próprio perfil de administrador (`NotAllowedError`). Assim sempre sobra ao menos um admin ativo.
+- **Alterações simultâneas:** como nas empresas, o `PrismaUsersRepository` usa travamento otimista pelo `updated_at` (`ConcurrentUpdateError`, 409). É isso que impede o mesmo link de primeiro acesso de ser usado duas vezes ao mesmo tempo. Um e-mail repetido, mesmo numa corrida, vira `UserAlreadyExistsError` (409).
 
 ## Project setup
 

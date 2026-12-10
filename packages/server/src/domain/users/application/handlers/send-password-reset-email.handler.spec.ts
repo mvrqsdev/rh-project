@@ -39,7 +39,11 @@ describe('SendPasswordResetEmailHandler', () => {
   }
 
   it('envia o link para o e-mail do pedido, com o nome e o horário de Brasília', async () => {
-    const user = User.create({ name: 'Maria', email: 'maria@exemplo.com' });
+    const user = User.create({
+      name: 'Maria',
+      email: 'maria@exemplo.com',
+      passwordHash: 'hashed:senha',
+    });
     await usersRepository.create(user);
 
     await sut.handle(event(user));
@@ -63,7 +67,7 @@ describe('SendPasswordResetEmailHandler', () => {
     const user = User.create({
       name: 'Maria',
       email: 'maria@exemplo.com',
-      isActive: false,
+      status: 'INACTIVE',
     });
     await usersRepository.create(user);
 
@@ -73,7 +77,11 @@ describe('SendPasswordResetEmailHandler', () => {
   });
 
   it('não envia para um usuário que não existe mais', async () => {
-    const user = User.create({ name: 'Maria', email: 'maria@exemplo.com' });
+    const user = User.create({
+      name: 'Maria',
+      email: 'maria@exemplo.com',
+      passwordHash: 'hashed:senha',
+    });
 
     await sut.handle(event(user));
 
@@ -81,7 +89,11 @@ describe('SendPasswordResetEmailHandler', () => {
   });
 
   it('não envia um link que já venceu (retry depois da validade)', async () => {
-    const user = User.create({ name: 'Maria', email: 'maria@exemplo.com' });
+    const user = User.create({
+      name: 'Maria',
+      email: 'maria@exemplo.com',
+      passwordHash: 'hashed:senha',
+    });
     await usersRepository.create(user);
     now = new Date('2026-12-09T21:30:00.000Z');
 

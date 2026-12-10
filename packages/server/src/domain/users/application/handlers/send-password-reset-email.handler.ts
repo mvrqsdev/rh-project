@@ -1,13 +1,8 @@
 import type { EventHandler } from '../../../../core/events/event-handler';
 import { EmailSender } from '../../../shared/application/email/email-sender';
+import { formatExpiresAt } from '../../../shared/application/email/format-expires-at';
 import type { PasswordResetRequestedEvent } from '../../enterprise/events/password-reset-requested';
 import { UsersRepository } from '../repositories/users-repository';
-
-const EXPIRES_AT_FORMAT = new Intl.DateTimeFormat('pt-BR', {
-  timeZone: 'America/Sao_Paulo',
-  dateStyle: 'short',
-  timeStyle: 'short',
-});
 
 // Envia o link de "esqueci minha senha". Um usuário apagado ou inativado
 // depois do pedido não recebe o e-mail. Um link que venceu enquanto o envio
@@ -36,7 +31,7 @@ export class SendPasswordResetEmailHandler implements EventHandler<PasswordReset
       data: {
         name: user.name,
         url: payload.url,
-        expiresAt: EXPIRES_AT_FORMAT.format(expiresAt),
+        expiresAt: formatExpiresAt(expiresAt),
       },
     });
   }
