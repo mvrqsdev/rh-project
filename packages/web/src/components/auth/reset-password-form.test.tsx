@@ -1,8 +1,9 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { resetPassword } from '@/lib/api/auth';
+import { resetPassword, signOut } from '@/lib/api/auth';
 import { ApiError } from '@/lib/api/client';
+import { renderWithClient } from '@/test/utils';
 import { ResetPasswordForm } from './reset-password-form';
 
 const navigation = vi.hoisted(() => ({ searchParams: new URLSearchParams() }));
@@ -10,7 +11,7 @@ const navigation = vi.hoisted(() => ({ searchParams: new URLSearchParams() }));
 vi.mock('next/navigation', () => ({
   useSearchParams: () => navigation.searchParams,
 }));
-vi.mock('@/lib/api/auth', () => ({ resetPassword: vi.fn() }));
+vi.mock('@/lib/api/auth', () => ({ resetPassword: vi.fn(), signOut: vi.fn() }));
 
 afterEach(() => {
   vi.clearAllMocks();
@@ -29,7 +30,7 @@ async function submitPassword() {
 describe('ResetPasswordForm', () => {
   it('sem token, avisa e oferece um novo link', () => {
     navigation.searchParams = new URLSearchParams();
-    render(<ResetPasswordForm />);
+    renderWithClient(<ResetPasswordForm />);
 
     expect(screen.getByRole('alert')).toHaveTextContent('Este link é inválido');
     expect(
@@ -39,8 +40,10 @@ describe('ResetPasswordForm', () => {
 
   it('troca a senha com o token do link e manda entrar de novo', async () => {
     navigation.searchParams = new URLSearchParams('token=abc');
+    window.history.replaceState(null, '', '/redefinir-senha?token=abc');
     vi.mocked(resetPassword).mockResolvedValue();
-    render(<ResetPasswordForm />);
+    vi.mocked(signOut).mockRejectedValue(new Error('rede'));
+    renderWithClient(<ResetPasswordForm />);
 
     await submitPassword();
 
@@ -51,6 +54,10 @@ describe('ResetPasswordForm', () => {
       token: 'abc',
       password: 'senha-nova-123',
     });
+    // O reset derruba todas as sessões: apaga o cookie deste navegador (um
+    // erro aí não atrapalha) e tira o token da URL.
+    expect(signOut).toHaveBeenCalled();
+    expect(window.location.search).toBe('');
     expect(
       screen.getByRole('link', { name: 'Ir para o login' }),
     ).toHaveAttribute('href', '/login');
@@ -64,7 +71,7 @@ describe('ResetPasswordForm', () => {
         'Link inválido ou expirado. Peça um novo em "Esqueci minha senha".',
       ),
     );
-    render(<ResetPasswordForm />);
+    renderWithClient(<ResetPasswordForm />);
 
     await submitPassword();
 
@@ -72,6 +79,7 @@ describe('ResetPasswordForm', () => {
       'Link inválido ou expirado.',
     );
     expect(screen.queryByLabelText('Nova senha')).not.toBeInTheDocument();
+    expect(signOut).not.toHaveBeenCalled();
   });
 
   it('outros erros ficam no formulário, para tentar de novo', async () => {
@@ -79,7 +87,7 @@ describe('ResetPasswordForm', () => {
     vi.mocked(resetPassword).mockRejectedValue(
       new ApiError(429, 'Muitas tentativas.'),
     );
-    render(<ResetPasswordForm />);
+    renderWithClient(<ResetPasswordForm />);
 
     await submitPassword();
 

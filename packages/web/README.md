@@ -21,13 +21,13 @@ O navegador chama `/api/*` no próprio web, e o rewrite do `next.config.ts` repa
 
 - **Cookie no domínio do web:** a sessão é o cookie `__Host-sid` (httpOnly), gravado pelo server. Passando pelo web, ele fica no domínio do web, e o `proxy.ts` consegue ver se existe.
 - **CSRF:** o server só aceita POST, PUT, PATCH e DELETE com a origem do `WEB_URL`. O navegador manda a origem do web, que é a mesma.
-- **IP do cliente:** o Next não acrescenta o `X-Forwarded-For` ao repassar. O server usa o IP no rate limit do login. Em produção, ponha o web atrás de um proxy (load balancer) que grave o `X-Forwarded-For`: o Next repassa o cabeçalho e o server confia em um salto (`trust proxy`). Sem isso, todos os acessos contam como um IP só.
+- **IP do cliente:** o Next não acrescenta o `X-Forwarded-For` ao repassar. O server usa o IP no rate limit do login. Em produção, ponha o web atrás de um proxy (load balancer) que grave o `X-Forwarded-For`: o Next repassa o cabeçalho e o server confia em um salto (`trust proxy`). Sem isso, todos os acessos contam como um IP só. E o web não pode ficar acessível direto, sem esse proxy na frente: quem chega direto escolhe o próprio `X-Forwarded-For` e escapa do limite por IP.
 
 O cliente fica em `src/lib/api/client.ts` (`apiFetch`):
 
 - Valida a resposta com o schema do `@rh/contracts`.
 - Transforma erro em `ApiError`, com o `status` e a mensagem do server. Para 429, 5xx e falha de rede, usa uma mensagem própria em português.
-- Num 401, a sessão caiu (expirou, logout em outro lugar, usuário desativado): chama o logout para apagar o cookie e vai para `/login?next=<página atual>`. O login usa `onUnauthorized: 'throw'`, porque lá o 401 é senha errada.
+- Num 401, a sessão caiu (expirou, logout em outro lugar, usuário desativado): chama o logout para apagar o cookie e vai para `/login?expired=1&next=<página atual>`. O `expired=1` faz o `proxy.ts` abrir o login mesmo que o logout tenha falhado e o cookie continue lá; sem ele, login e início se mandariam um para o outro. O login usa `onUnauthorized: 'throw'`, porque lá o 401 é senha errada.
 
 ## Autenticação
 
@@ -37,7 +37,9 @@ O cliente fica em `src/lib/api/client.ts` (`apiFetch`):
 | `/esqueci-senha`   | Pede o link por e-mail. A mensagem é a mesma exista a conta ou não.                                      |
 | `/redefinir-senha` | Aberta pelo link do e-mail (`?token=…`). Senha nova com confirmação; depois, o usuário entra pelo login. |
 
-- **Proteção de rotas (`src/proxy.ts`):** sem o cookie de sessão, toda página fora das acima vai para o login. Com o cookie, `/login` e `/esqueci-senha` vão para o início. A conferência é otimista: quem decide se a sessão vale é o server, a cada requisição.
+- **Proteção de rotas (`src/proxy.ts`):** sem o cookie de sessão, toda página fora das acima vai para o login. Com o cookie, `/login` e `/esqueci-senha` vão para o `?next=` ou o início. A conferência é otimista: quem decide se a sessão vale é o server, a cada requisição.
+- **Safari em dev:** o cookie `__Host-sid` é `Secure`, e o Safari não o grava em `http://localhost`. Use Chrome ou Firefox em dev, ou HTTPS local.
+- **Cache Components:** `useSearchParams`, `usePathname` e `useParams` suspendem em páginas que não são estáticas. Ponha o componente que os usa dentro de um `<Suspense>` pequeno, como os links da sidebar, e não em volta do layout inteiro: sem o boundary, o `next build` falha.
 - **Sessão:** o server renova a sessão a cada uso (cai depois de 1 dia parado, ou de 7 dias no total). Não há refresh token no web.
 - **Usuário logado:** `useSessionUser()` (`src/lib/auth/session.ts`), com o GET `/auth/me` em cache (TanStack Query). O perfil de admin ali só decide o que mostrar; o server recusa (403) o que não é permitido.
 - **Layout logado (`src/app/(app)`):** a `AppShell` carrega o usuário e monta a sidebar: espaço do seletor de empresas, menu, a seção "Administração" (Empresas e Usuários) só para administradores, o nome do usuário e o botão de sair.

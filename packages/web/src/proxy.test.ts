@@ -44,6 +44,23 @@ describe('proxy', () => {
     },
   );
 
+  it('logado, o login vai para o ?next=, só deste site', () => {
+    expect(
+      redirectTo(proxy(request('/login?next=/usuarios', { session: true }))),
+    ).toBe('http://localhost:3000/usuarios');
+    expect(
+      redirectTo(proxy(request('/login?next=//evil.com', { session: true }))),
+    ).toBe('http://localhost:3000/');
+  });
+
+  it('com ?expired=1, o login abre mesmo com o cookie (sessão que caiu)', () => {
+    const response = proxy(
+      request('/login?expired=1&next=/usuarios', { session: true }),
+    );
+
+    expect(response.headers.get('x-middleware-next')).toBe('1');
+  });
+
   it('logado, o link de reset do e-mail ainda abre', () => {
     const response = proxy(
       request('/redefinir-senha?token=abc', { session: true }),
@@ -68,6 +85,10 @@ describe('config.matcher', () => {
     '/favicon.ico',
     '/logo.png',
     '/icone.svg',
+    '/robots.txt',
+    '/sitemap.xml',
+    '/manifest.webmanifest',
+    '/.well-known/security.txt',
   ])('não executa o proxy em %s', (url) => {
     expect(unstable_doesMiddlewareMatch({ config, url })).toBe(false);
   });

@@ -18,17 +18,24 @@ async function fill(password: string, confirmation: string) {
 }
 
 describe('NewPasswordForm', () => {
-  it('exige o tamanho mínimo e a confirmação igual', async () => {
+  it('exige o tamanho mínimo', async () => {
     const onSubmit = vi.fn();
     render(<NewPasswordForm submitLabel="Salvar" onSubmit={onSubmit} />);
 
     await fill('curta', 'curta');
+
     expect(
       await screen.findByText('Use pelo menos 8 caracteres.'),
     ).toBeInTheDocument();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
 
-    await userEvent.clear(screen.getByLabelText('Nova senha'));
-    await fill('senha-nova-123', '-outra');
+  it('exige a confirmação igual', async () => {
+    const onSubmit = vi.fn();
+    render(<NewPasswordForm submitLabel="Salvar" onSubmit={onSubmit} />);
+
+    await fill('senha-nova-123', 'senha-nova-124');
+
     expect(
       await screen.findByText('As senhas não conferem.'),
     ).toBeInTheDocument();

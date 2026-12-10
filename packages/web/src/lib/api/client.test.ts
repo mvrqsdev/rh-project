@@ -120,7 +120,7 @@ describe('apiFetch', () => {
       method: 'POST',
     });
     expect(browser.assign).toHaveBeenCalledWith(
-      '/login?next=%2Fusuarios%3Fpage%3D2',
+      '/login?expired=1&next=%2Fusuarios%3Fpage%3D2',
     );
   });
 

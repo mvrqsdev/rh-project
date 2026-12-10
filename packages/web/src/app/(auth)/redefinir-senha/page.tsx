@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
+import { Spinner } from '@/components/ui/spinner';
 import { ResetPasswordForm } from '@/components/auth/reset-password-form';
 
 export const metadata: Metadata = { title: 'Definir nova senha' };
@@ -13,7 +14,7 @@ export default function ResetPasswordPage() {
         Definir nova senha
       </h1>
       {/* O formulário lê o `?token=` da URL. */}
-      <Suspense>
+      <Suspense fallback={<Spinner />}>
         <ResetPasswordForm />
       </Suspense>
     </>

@@ -5,7 +5,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { type SignInRequest, signInRequestSchema } from '@rh/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Alert } from '@/components/ui/alert';
@@ -18,7 +18,6 @@ import { errorMessage } from '@/lib/errors';
 
 export function LoginForm() {
   const router = useRouter();
-  const searchParams = useSearchParams();
   const queryClient = useQueryClient();
   // Entre o login e a próxima página, o botão continua ocupado.
   const [redirecting, setRedirecting] = useState(false);
@@ -37,7 +36,10 @@ export function LoginForm() {
       const user = await signIn(values);
       queryClient.setQueryData(SESSION_QUERY_KEY, user);
       setRedirecting(true);
-      router.replace(safeNextPath(searchParams.get('next')));
+      // O `?next=` é lido só aqui, sem o useSearchParams: assim a página é
+      // estática e o formulário já vem no HTML.
+      const next = new URLSearchParams(window.location.search).get('next');
+      router.replace(safeNextPath(next));
     } catch (error) {
       // 401 traz a mesma mensagem para e-mail sem conta, senha errada e
       // usuário inativo.

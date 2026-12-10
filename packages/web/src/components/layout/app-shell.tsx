@@ -1,6 +1,5 @@
 'use client';
 
-import { usePathname } from 'next/navigation';
 import { type ReactNode, useState } from 'react';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -13,11 +12,8 @@ import { Sidebar } from './sidebar';
 /** Layout das páginas logadas: sidebar à esquerda e o conteúdo ao lado. */
 export function AppShell({ children }: { children: ReactNode }) {
   const session = useSessionUser();
-  const pathname = usePathname();
-  // No celular, o menu abre só na página em que foi aberto: trocar de
-  // página o fecha.
-  const [menuOpenAt, setMenuOpenAt] = useState<string | null>(null);
-  const menuOpen = menuOpenAt === pathname;
+  // No celular, o menu abre pelo botão e fecha ao escolher uma página.
+  const [menuOpen, setMenuOpen] = useState(false);
 
   if (session.isPending) {
     return (
@@ -52,7 +48,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           variant="ghost"
           aria-expanded={menuOpen}
           aria-controls="app-sidebar"
-          onClick={() => setMenuOpenAt(menuOpen ? null : pathname)}
+          onClick={() => setMenuOpen((open) => !open)}
         >
           Menu
         </Button>
@@ -61,7 +57,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         id="app-sidebar"
         className={`${menuOpen ? 'block' : 'hidden'} border-b border-zinc-200 bg-white md:sticky md:top-0 md:block md:h-screen md:w-64 md:shrink-0 md:border-r md:border-b-0`}
       >
-        <Sidebar user={session.data} />
+        <Sidebar user={session.data} onNavigate={() => setMenuOpen(false)} />
       </aside>
       <main className="flex-1 p-6 md:p-8">{children}</main>
     </div>

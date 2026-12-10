@@ -18,6 +18,7 @@ describe('safeNextPath', () => {
     ['/\\evil.com'],
     ['https://evil.com'],
     ['/login?next=/x'],
+    ['/api/auth/me'],
   ])('troca %s pelo início', (next) => {
     expect(safeNextPath(next)).toBe('/');
   });

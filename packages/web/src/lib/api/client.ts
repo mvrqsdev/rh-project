@@ -50,7 +50,9 @@ let expiring = false;
  * A sessão caiu (expirou, foi encerrada ou o usuário foi desativado): apaga o
  * cookie pelo logout e vai para o login, voltando depois para esta página.
  * Sem o logout, o `proxy.ts` ainda veria o cookie e devolveria o login para
- * cá. Várias chamadas com 401 ao mesmo tempo navegam uma vez só.
+ * cá; o `expired=1` faz o proxy abrir o login mesmo assim, para o caso de o
+ * logout falhar (sem isso, login e início se mandariam um para o outro em
+ * loop). Várias chamadas com 401 ao mesmo tempo navegam uma vez só.
  */
 export async function expireSession(): Promise<void> {
   if (expiring) return;
@@ -62,7 +64,7 @@ export async function expireSession(): Promise<void> {
   } catch {
     // Sem resposta do server: o login mostra o erro na próxima tentativa.
   }
-  browser.assign(`/login?next=${encodeURIComponent(next)}`);
+  browser.assign(`/login?expired=1&next=${encodeURIComponent(next)}`);
 }
 
 /** Só para os testes: permite expirar a sessão de novo. */

@@ -1,10 +1,11 @@
 'use client';
 
+import { useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { Alert } from '@/components/ui/alert';
-import { resetPassword } from '@/lib/api/auth';
+import { resetPassword, signOut } from '@/lib/api/auth';
 import { ApiError } from '@/lib/api/client';
 import { NewPasswordForm } from './new-password-form';
 
@@ -17,6 +18,7 @@ type State =
 /** Página do link do e-mail de reset (`/redefinir-senha?token=…`). */
 export function ResetPasswordForm() {
   const token = useSearchParams().get('token');
+  const queryClient = useQueryClient();
   const [state, setState] = useState<State>(
     token ? { step: 'form' } : { step: 'invalid', message: INVALID_LINK },
   );
@@ -24,6 +26,12 @@ export function ResetPasswordForm() {
   async function submit(password: string) {
     try {
       await resetPassword({ token: token!, password });
+      // O reset encerra todas as sessões do usuário, inclusive a deste
+      // navegador, se houver: apaga o cookie, senão o proxy mandaria o login
+      // de volta para o início. Tira também o token da URL e do histórico.
+      await signOut().catch(() => {});
+      queryClient.clear();
+      window.history.replaceState(null, '', '/redefinir-senha');
       setState({ step: 'done' });
     } catch (error) {
       // 400: link inválido, expirado ou já usado. Outros erros (rede, 429)
@@ -40,8 +48,8 @@ export function ResetPasswordForm() {
     return (
       <div className="flex flex-col gap-4">
         <Alert tone="success">
-          Senha alterada. Entre com a senha nova. Por segurança, as sessões
-          abertas em outros aparelhos foram encerradas.
+          Senha alterada. Entre com a senha nova. Por segurança, todas as
+          sessões abertas com a senha antiga foram encerradas.
         </Alert>
         <Link
           href="/login"

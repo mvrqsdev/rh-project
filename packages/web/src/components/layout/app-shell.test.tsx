@@ -32,7 +32,7 @@ describe('AppShell', () => {
     expect(screen.getByRole('main')).toHaveTextContent('conteúdo');
   });
 
-  it('401: espera o redirecionamento para o login', async () => {
+  it('401: mostra que está indo para o login, sem o conteúdo', async () => {
     vi.mocked(getSessionUser).mockRejectedValue(new ApiError(401, 'x'));
     renderWithClient(<AppShell>conteúdo</AppShell>);
 
@@ -56,7 +56,7 @@ describe('AppShell', () => {
     expect(await screen.findByText('conteúdo')).toBeInTheDocument();
   });
 
-  it('no celular, o menu abre pelo botão', async () => {
+  it('no celular, o menu abre pelo botão e fecha ao escolher uma página', async () => {
     vi.mocked(getSessionUser).mockResolvedValue(admin);
     renderWithClient(<AppShell>conteúdo</AppShell>);
 
@@ -66,5 +66,8 @@ describe('AppShell', () => {
     await userEvent.click(toggle);
 
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
+
+    await userEvent.click(screen.getByRole('link', { name: 'Usuários' }));
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
   });
 });

@@ -7,21 +7,17 @@ import { SESSION_QUERY_KEY } from '@/lib/auth/session';
 import { renderWithClient } from '@/test/utils';
 import { LoginForm } from './login-form';
 
-const navigation = vi.hoisted(() => ({
-  replace: vi.fn(),
-  searchParams: new URLSearchParams(),
-}));
+const navigation = vi.hoisted(() => ({ replace: vi.fn() }));
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: navigation.replace }),
-  useSearchParams: () => navigation.searchParams,
 }));
 vi.mock('@/lib/api/auth', () => ({ signIn: vi.fn() }));
 
 const user = { id: 'u1', name: 'Ana', email: 'ana@rh.test', isAdmin: false };
 
 beforeEach(() => {
-  navigation.searchParams = new URLSearchParams();
+  window.history.replaceState(null, '', '/login');
 });
 
 afterEach(() => {
@@ -51,7 +47,11 @@ describe('LoginForm', () => {
 
   it('entra, guarda o usuário e volta para a página pedida', async () => {
     vi.mocked(signIn).mockResolvedValue(user);
-    navigation.searchParams = new URLSearchParams('next=/usuarios?page=2');
+    window.history.replaceState(
+      null,
+      '',
+      `/login?next=${encodeURIComponent('/usuarios?page=2')}`,
+    );
     const { client } = renderWithClient(<LoginForm />);
 
     await fillAndSubmit('  ana@rh.test ', 'senha-123');
@@ -69,7 +69,7 @@ describe('LoginForm', () => {
 
   it('ignora um ?next= para outro site', async () => {
     vi.mocked(signIn).mockResolvedValue(user);
-    navigation.searchParams = new URLSearchParams('next=//evil.com');
+    window.history.replaceState(null, '', '/login?next=//evil.com');
     renderWithClient(<LoginForm />);
 
     await fillAndSubmit('ana@rh.test', 'senha-123');
