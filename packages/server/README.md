@@ -153,7 +153,7 @@ Os eventos de domínio saem do banco pelo relay do [`@nestjs/outbox`][nestjs-out
 | Módulo do e-mail                | `src/infra/mail/email.module.ts` (importe para injetar o `EmailSender`) |
 | Templates                       | `src/infra/mail/templates/` (`layout.pt-BR.html` envolve todos)         |
 | Classe e exemplo de cada e-mail | `src/infra/mail/mails/` e `src/infra/mail/mails.ts`                     |
-| Pré-visualização (só em dev)    | `src/infra/mail/preview/`: http://localhost:3000/dev/mail               |
+| Pré-visualização (só em dev)    | `src/infra/mail/preview/`: http://localhost:4000/dev/mail               |
 | Configuração do outbox          | `src/infra/events/outbox-options.ts` (relay e retry)                    |
 | Consumidor → handler            | `src/infra/events/outbox-delivery.ts` (`deliverToHandler`)              |
 | Limpeza do inbox                | `src/infra/events/outbox-retention.ts` (todo dia às 3h)                 |
@@ -190,7 +190,7 @@ export class OnDocumentRejected {
 2. Crie o template `src/infra/mail/templates/<template>.pt-BR.html`. Ele vai dentro do layout. Sintaxe: `{{ valor }}` (com escape de HTML), `{{#if}}`, `{{#each}}`, e partials em `templates/partials/`. Valores fora de aspas dentro de uma tag são recusados. O texto puro é gerado a partir do HTML.
 3. Crie a classe em `src/infra/mail/mails/<template>.mail.ts`, com o assunto e o contexto do template, e registre como provider no `EmailModule`.
 4. Adicione o e-mail em `MAILS` (`mails.ts`), com dados de exemplo. Sem isso, o código não compila.
-5. Confira em http://localhost:3000/dev/mail/<template> e envie em dev: o Mailpit mostra o e-mail em http://localhost:8025.
+5. Confira em http://localhost:4000/dev/mail/<template> e envie em dev: o Mailpit mostra o e-mail em http://localhost:8025.
 
 Prepare os dados antes: datas e valores já formatados, como texto. O template não chama funções.
 

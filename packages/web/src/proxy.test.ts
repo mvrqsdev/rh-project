@@ -1,29 +1,60 @@
 // @vitest-environment node
-import { config, proxy } from '@/proxy';
 import { unstable_doesMiddlewareMatch } from 'next/experimental/testing/server';
 import { NextRequest } from 'next/server';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import { config, proxy } from '@/proxy';
+
+function request(path: string, { session = false } = {}): NextRequest {
+  return new NextRequest(`http://localhost:3000${path}`, {
+    headers: session ? { cookie: '__Host-sid=abc' } : {},
+  });
+}
+
+function redirectTo(response: Response): string | null {
+  return response.headers.get('location');
+}
 
 describe('proxy', () => {
-  beforeEach(() => {
-    // O proxy registra o pathname; silencia para não poluir a saída dos testes.
-    vi.spyOn(console, 'log').mockImplementation(() => {});
+  it('sem sessão, manda para o login, com a página de volta', () => {
+    expect(redirectTo(proxy(request('/')))).toBe('http://localhost:3000/login');
+    expect(redirectTo(proxy(request('/usuarios?page=2')))).toBe(
+      'http://localhost:3000/login?next=%2Fusuarios%3Fpage%3D2',
+    );
   });
 
-  afterEach(() => {
-    vi.restoreAllMocks();
+  it('com sessão, deixa seguir', () => {
+    const response = proxy(request('/usuarios', { session: true }));
+
+    expect(response.headers.get('x-middleware-next')).toBe('1');
   });
 
-  it('deixa a requisição seguir com NextResponse.next()', () => {
-    const response = proxy(new NextRequest('http://localhost:3000/candidatos'));
+  it.each(['/login', '/esqueci-senha', '/redefinir-senha'])(
+    'abre %s sem sessão',
+    (path) => {
+      expect(proxy(request(path)).headers.get('x-middleware-next')).toBe('1');
+    },
+  );
 
-    expect(response.status).toBe(200);
+  it.each(['/login', '/esqueci-senha'])(
+    'logado, %s vai para o início',
+    (path) => {
+      expect(redirectTo(proxy(request(path, { session: true })))).toBe(
+        'http://localhost:3000/',
+      );
+    },
+  );
+
+  it('logado, o link de reset do e-mail ainda abre', () => {
+    const response = proxy(
+      request('/redefinir-senha?token=abc', { session: true }),
+    );
+
     expect(response.headers.get('x-middleware-next')).toBe('1');
   });
 });
 
 describe('config.matcher', () => {
-  it.each(['/', '/candidatos', '/candidatos/1', '/next.svg'])(
+  it.each(['/', '/login', '/usuarios', '/usuarios/1', '/api'])(
     'executa o proxy em %s',
     (url) => {
       expect(unstable_doesMiddlewareMatch({ config, url })).toBe(true);
@@ -31,10 +62,12 @@ describe('config.matcher', () => {
   );
 
   it.each([
-    '/api/candidatos',
+    '/api/auth/me',
     '/_next/static/chunks/main.js',
     '/_next/image',
+    '/favicon.ico',
     '/logo.png',
+    '/icone.svg',
   ])('não executa o proxy em %s', (url) => {
     expect(unstable_doesMiddlewareMatch({ config, url })).toBe(false);
   });
