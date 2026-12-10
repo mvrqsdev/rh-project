@@ -15,9 +15,14 @@ export function configureApp(app: NestExpressApplication): void {
   // Valida o corpo pelos DTOs. `whitelist` descarta os campos fora do DTO,
   // como o schema Zod do contrato faz no web: os dois aceitam o mesmo (veja
   // `test/contracts/dto-parity.ts`). `forbidUnknownValues` (o padrão do
-  // class-validator) recusa corpos que não são objeto.
+  // class-validator) recusa corpos que não são objeto. `transform` entrega o
+  // DTO já convertido (os números da query string viram number).
   app.useGlobalPipes(
-    new ValidationPipe({ whitelist: true, forbidUnknownValues: true }),
+    new ValidationPipe({
+      whitelist: true,
+      forbidUnknownValues: true,
+      transform: true,
+    }),
   );
   // Atrás de um proxy (load balancer): `request.ip` é o IP do cliente.
   app.set('trust proxy', 1);

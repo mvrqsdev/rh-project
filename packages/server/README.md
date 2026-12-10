@@ -362,7 +362,24 @@ Os services do cadastro de empresas (#20) ficam em `src/domain/companies/applica
 - **Ordem alfabética:** a coluna `companies.name` usa a collation `pt-BR-x-icu`, então maiúsculas e acentos não mudam a ordem ("alfa", "Árvore", "Bravo"). Ela precisa do PostgreSQL com ICU, como as imagens oficiais e os serviços gerenciados.
 - **Alterações simultâneas:** o `PrismaCompaniesRepository` só grava se a empresa não mudou desde que foi lida (travamento otimista pelo `updated_at`). Se mudou, o save é recusado com `ConcurrentUpdateError` (409), em vez de sobrescrever a outra alteração (ex.: uma edição regravando a logo antiga depois de uma troca de logo). Um CNPJ repetido, mesmo numa corrida entre dois cadastros, vira `CompanyAlreadyExistsError` (409).
 - **Busca por nome:** literal. `%` e `_` não funcionam como curingas.
-- As rotas (`@AdminOnly()`) e a URL assinada da logo na resposta entram com os contratos da API (#11).
+
+### Rotas
+
+Todas só para administradores (`@AdminOnly()` no `CompaniesController`): 401 sem sessão, 403 para quem não é admin. Não há exclusão.
+
+| Rota                          | O que faz                                                                                           |
+| ----------------------------- | --------------------------------------------------------------------------------------------------- |
+| `POST /companies`             | Cria. 201 com `{ company }`.                                                                        |
+| `GET /companies`              | Lista: `?page=1&perPage=20&name=acme&status=active`. 200 com `{ companies, total, page, perPage }`. |
+| `GET /companies/:id`          | Busca. 404 se não existe.                                                                           |
+| `PUT /companies/:id`          | Edita nome e CNPJ.                                                                                  |
+| `PATCH /companies/:id/status` | Ativa ou desativa: `{ "isActive": false }`.                                                         |
+| `PUT /companies/:id/logo`     | Envia a logo (multipart, campo `logo`). Apaga a anterior do storage.                                |
+
+- **Contratos:** `companyRequestSchema`, `changeCompanyStatusRequestSchema`, `listCompaniesQuerySchema`, `companyResponseSchema` e `companyListResponseSchema`, no `@rh/contracts`.
+- **Erros:** dados inválidos (CNPJ, nome, logo) dão 400 com a mensagem do domínio; empresa que não existe dá 404; CNPJ de outra empresa dá 409. Um save recusado pelo travamento otimista também dá 409 (`ConcurrentUpdateErrorFilter`, global).
+- **Na resposta**, o `cnpj` vem sem máscara e a `logoUrl` é uma URL assinada que expira em 1h (`CompanyLogoUrls`). O web não deve guardar a URL: pede a empresa de novo.
+- **Upload:** o multer guarda o arquivo em memória e para de ler acima de 2 MB. O `LogoTooLargeFilter` troca o 413 do Nest por 400, como os outros erros da logo. Os limites ficam escritos no contrato e no domínio, e `company-limits.spec.ts` confere que são iguais.
 
 ## Project setup
 

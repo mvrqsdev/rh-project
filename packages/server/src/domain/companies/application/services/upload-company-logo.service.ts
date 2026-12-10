@@ -32,6 +32,11 @@ const LOGO_TYPES = [
   },
 ] as const;
 
+/** Os `content-type` aceitos: `image/png`, `image/jpeg` e `image/webp`. */
+export const LOGO_CONTENT_TYPES: readonly string[] = LOGO_TYPES.map(
+  (type) => type.contentType,
+);
+
 export interface UploadCompanyLogoRequest {
   companyId: string;
   contentType: string;
