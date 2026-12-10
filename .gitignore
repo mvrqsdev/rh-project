@@ -48,3 +48,6 @@ Thumbs.db
 .vercel
 
 .claude/settings.local.json
+
+# Prisma Client gerado (npm run db:generate -w server)
+packages/server/src/infra/database/prisma/generated/

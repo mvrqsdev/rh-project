@@ -1,0 +1,33 @@
+import { Module } from '@nestjs/common';
+import { OutboxStorage } from '@nestjs/outbox';
+import { fromPrisma, PostgresOutboxStore } from '@nestjs/outbox/postgres';
+import { CompaniesRepository } from '../../domain/companies/application/repositories/companies-repository';
+import { EnvModule } from '../env/env.module';
+import { AggregateTransaction } from './prisma/aggregate-transaction';
+import { PrismaService } from './prisma/prisma.service';
+import { PrismaCompaniesRepository } from './prisma/repositories/prisma-companies-repository';
+
+@Module({
+  imports: [EnvModule],
+  providers: [
+    PrismaService,
+    // Store do outbox no mesmo PostgreSQL, pelo cliente do Prisma: as
+    // mensagens são gravadas na transação do agregado (schema `nest_outbox`).
+    // Fora de produção, o store aplica as migrations dele ao subir.
+    {
+      provide: PostgresOutboxStore,
+      inject: [PrismaService, OutboxStorage],
+      useFactory: (prisma: PrismaService, storage: OutboxStorage) =>
+        new PostgresOutboxStore({ executor: fromPrisma(prisma) }, storage),
+    },
+    AggregateTransaction,
+    // Repositórios: a implementação Prisma é o provider, e a classe abstrata
+    // do `application` aponta para ela (`useExisting`, mesma instância). Com
+    // `useClass`, a regra `injectable-should-be-provided` do ESLint não
+    // enxerga a implementação e acusa erro.
+    PrismaCompaniesRepository,
+    { provide: CompaniesRepository, useExisting: PrismaCompaniesRepository },
+  ],
+  exports: [PrismaService, CompaniesRepository],
+})
+export class DatabaseModule {}

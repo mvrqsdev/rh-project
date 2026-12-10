@@ -26,6 +26,11 @@ const shared = {
 // `jest --selectProjects unit` ou `jest --selectProjects e2e`.
 // Sem filtro, roda os dois (usado pelo `test:cov`).
 const config: Config = {
+  // Subir o AppModule no `beforeAll` dos e2e passa dos 5s padrão quando o
+  // cache do ts-jest está frio (a primeira execução depois do `npm ci`, e todo
+  // CI): todos os e2e falhavam por timeout do hook. Fica aqui, e não no
+  // projeto `e2e`: o Jest só lê o `testTimeout` da configuração global.
+  testTimeout: 30_000,
   projects: [
     {
       ...shared,
@@ -36,6 +41,14 @@ const config: Config = {
       ...shared,
       displayName: 'e2e',
       testRegex: 'test/.*\\.e2e-spec\\.ts$',
+      // Banco próprio por execução: criado e migrado no globalSetup, apagado
+      // no globalTeardown, e apontado no DATABASE_URL pelo setup-database.
+      globalSetup: '<rootDir>/test/e2e/global-setup.ts',
+      globalTeardown: '<rootDir>/test/e2e/global-teardown.ts',
+      setupFiles: [
+        ...shared.setupFiles,
+        '<rootDir>/test/e2e/setup-database.ts',
+      ],
     },
   ],
   collectCoverageFrom: [
