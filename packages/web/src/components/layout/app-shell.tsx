@@ -9,19 +9,18 @@ import { useSessionUser } from '@/lib/auth/session';
 import { errorMessage } from '@/lib/errors';
 import { Sidebar } from './sidebar';
 
-/** Layout das páginas logadas: sidebar à esquerda e o conteúdo ao lado. */
+/**
+ * Layout das páginas logadas: sidebar à esquerda e o conteúdo ao lado.
+ *
+ * A página aparece já enquanto o usuário carrega; só a sidebar espera. Assim
+ * o Next renderiza a página no servidor (com Cache Components, uma página
+ * trocada por um spinner é um segmento "descartado", que ele não valida) e
+ * cada página decide o que mostrar até a sessão chegar.
+ */
 export function AppShell({ children }: { children: ReactNode }) {
   const session = useSessionUser();
   // No celular, o menu abre pelo botão e fecha ao escolher uma página.
   const [menuOpen, setMenuOpen] = useState(false);
-
-  if (session.isPending) {
-    return (
-      <div className="flex flex-1 items-center justify-center">
-        <Spinner />
-      </div>
-    );
-  }
 
   if (session.isError) {
     // 401: o cliente da API já está levando para o login.
@@ -57,7 +56,13 @@ export function AppShell({ children }: { children: ReactNode }) {
         id="app-sidebar"
         className={`${menuOpen ? 'block' : 'hidden'} border-b border-zinc-200 bg-white md:sticky md:top-0 md:block md:h-screen md:w-64 md:shrink-0 md:border-r md:border-b-0`}
       >
-        <Sidebar user={session.data} onNavigate={() => setMenuOpen(false)} />
+        {session.data ? (
+          <Sidebar user={session.data} onNavigate={() => setMenuOpen(false)} />
+        ) : (
+          <div className="p-4">
+            <Spinner />
+          </div>
+        )}
       </aside>
       <main className="flex-1 p-6 md:p-8">{children}</main>
     </div>
