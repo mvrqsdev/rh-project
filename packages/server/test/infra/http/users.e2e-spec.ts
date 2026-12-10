@@ -166,17 +166,31 @@ describe('Usuários (e2e)', () => {
   }
 
   describe('acesso', () => {
-    it('401 sem sessão e 403 para quem não é admin', async () => {
-      await http().get('/users').expect(401);
-      await http().get('/users').set('Cookie', userCookie).expect(403);
-      await asAdmin('post', '/users', userCookie)
-        .send({
-          name: 'X',
-          email: uniqueEmail(),
-          isAdmin: false,
-          companyIds: [],
-        })
-        .expect(403);
+    it('401 sem sessão e 403 para quem não é admin, em todas as rotas', async () => {
+      const id = randomUUID();
+      const body = {
+        name: 'X',
+        email: uniqueEmail(),
+        isAdmin: false,
+        companyIds: [],
+      };
+      const routes: ['get' | 'post' | 'put' | 'patch', string, object?][] = [
+        ['get', '/users'],
+        ['get', `/users/${id}`],
+        ['post', '/users', body],
+        ['put', `/users/${id}`, body],
+        ['patch', `/users/${id}/status`, { isActive: false }],
+        ['post', `/users/${id}/resend-first-access`],
+      ];
+
+      for (const [method, path, payload] of routes) {
+        await http()
+          [method](path)
+          .set('Origin', WEB_URL)
+          .send(payload)
+          .expect(401);
+        await asAdmin(method, path, userCookie).send(payload).expect(403);
+      }
     });
   });
 
@@ -229,7 +243,9 @@ describe('Usuários (e2e)', () => {
 
       // Senha curta: recusada sem gastar o link.
       await firstAccess(token, 'curta').expect(400);
-      await firstAccess(token, 'senha-nova-123').expect(204);
+      const done = await firstAccess(token, 'senha-nova-123').expect(204);
+      // Não abre sessão: o usuário entra pelo login.
+      expect(done.headers['set-cookie']).toBeUndefined();
 
       await login(email, 'senha-nova-123').expect(200);
       const after = await asAdmin('get', `/users/${created.id}`).expect(200);
@@ -346,6 +362,50 @@ describe('Usuários (e2e)', () => {
       expect(userResponseSchema.parse(removed.body).user.companies).toEqual([]);
     });
 
+    it('trocar o e-mail de quem está pendente manda um link novo para o endereço novo', async () => {
+      const created = await createUser();
+      const oldToken = await firstAccessToken(created.email);
+      const email = uniqueEmail();
+
+      await asAdmin('put', `/users/${created.id}`)
+        .send({ name: created.name, email, isAdmin: false, companyIds: [] })
+        .expect(200);
+
+      const newToken = await firstAccessToken(email);
+      await firstAccess(oldToken, 'senha-nova-123').expect(400);
+      await firstAccess(newToken, 'senha-nova-123').expect(204);
+      await login(email, 'senha-nova-123').expect(200);
+    });
+
+    it('mantém o vínculo com uma empresa desativada depois, mas recusa um vínculo novo com ela', async () => {
+      const company = await givenCompany();
+      const user = await givenUser();
+      const body = {
+        name: user.name,
+        email: user.email,
+        isAdmin: false,
+        companyIds: [company.id.toString().toUpperCase()],
+      };
+      await asAdmin('put', `/users/${user.id.toString()}`)
+        .send(body)
+        .expect(200);
+      await asAdmin('patch', `/companies/${company.id.toString()}/status`)
+        .send({ isActive: false })
+        .expect(200);
+
+      const kept = await asAdmin('put', `/users/${user.id.toString()}`)
+        .send({ ...body, name: 'Outro nome' })
+        .expect(200);
+      expect(userResponseSchema.parse(kept.body).user.companies).toEqual([
+        { id: company.id.toString(), name: company.name, isActive: false },
+      ]);
+
+      const other = await givenUser();
+      await asAdmin('put', `/users/${other.id.toString()}`)
+        .send({ ...body, email: other.email })
+        .expect(400);
+    });
+
     it('o admin não tira o próprio perfil de administrador (nem com o id em maiúsculas)', async () => {
       for (const id of [
         admin.id.toString(),
@@ -456,13 +516,28 @@ describe('Usuários (e2e)', () => {
         names((await list({ search: tag, status: 'inactive' })).users),
       ).toEqual([`Bruno ${tag}`]);
       expect(
-        names((await list({ companyId: company.id.toString() })).users),
+        names(
+          (await list({ companyId: company.id.toString().toUpperCase() }))
+            .users,
+        ),
       ).toEqual([`Carla ${tag}`]);
       expect(
         (await list({ search: carla.email.toUpperCase() })).users[0].companies,
       ).toEqual([
         { id: company.id.toString(), name: company.name, isActive: true },
       ]);
+    });
+
+    it('filtra os pendentes', async () => {
+      const created = await createUser({ name: `Pendente ${randomUUID()}` });
+
+      const response = await asAdmin('get', '/users')
+        .query({ search: created.email, status: 'pending' })
+        .expect(200);
+
+      expect(
+        userListResponseSchema.parse(response.body).users.map((u) => u.id),
+      ).toEqual([created.id]);
     });
 
     it('400 para query fora do contrato', async () => {

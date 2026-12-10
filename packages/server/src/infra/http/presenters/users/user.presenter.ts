@@ -36,7 +36,11 @@ export class UserPresenter {
       companies: user.companyIds
         .map((id) => companies.get(id.toString()))
         .filter((company): company is Company => company !== undefined)
-        .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+        .sort(
+          (a, b) =>
+            a.name.localeCompare(b.name, 'pt-BR') ||
+            a.id.toString().localeCompare(b.id.toString()),
+        )
         .map((company) => ({
           id: company.id.toString(),
           name: company.name,

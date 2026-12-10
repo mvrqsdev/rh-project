@@ -105,9 +105,12 @@ export class UsersController {
     @Body() body: UserDto,
   ): Promise<UserResponse> {
     const result = await this.editUser.execute({
+      name: body.name,
+      email: body.email,
+      isAdmin: body.isAdmin,
+      companyIds: body.companyIds,
       actorId: actor.id.toString(),
       userId,
-      ...body,
     });
     if (result.isLeft()) {
       throw toHttpError(result.value);

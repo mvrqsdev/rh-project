@@ -1,5 +1,6 @@
 import {
   EMAIL_PATTERN,
+  MAX_EMAIL_LENGTH,
   MAX_USER_COMPANIES,
   MAX_USER_NAME_LENGTH,
   UUID_PATTERN,
@@ -23,6 +24,7 @@ export class UserDto implements UserRequest {
   name: string;
 
   @IsString()
+  @MaxLength(MAX_EMAIL_LENGTH)
   @Matches(EMAIL_PATTERN, { message: 'Informe um e-mail válido.' })
   email: string;
 

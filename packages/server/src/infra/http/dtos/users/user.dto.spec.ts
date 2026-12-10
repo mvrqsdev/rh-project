@@ -1,6 +1,7 @@
 import {
   changeUserStatusRequestSchema,
   listUsersQuerySchema,
+  MAX_EMAIL_LENGTH,
   MAX_USER_COMPANIES,
   MAX_USER_NAME_LENGTH,
   MAX_USERS_PAGE,
@@ -31,6 +32,10 @@ describe('UserDto', () => {
         { ...BODY, companyIds: [COMPANY.toUpperCase()] },
         { ...BODY, companyIds: Array(MAX_USER_COMPANIES).fill(COMPANY) },
         { ...BODY, extra: true },
+        {
+          ...BODY,
+          email: `${'a'.repeat(MAX_EMAIL_LENGTH - '@empresa.com'.length)}@empresa.com`,
+        },
       ],
       invalid: [
         {},
@@ -39,6 +44,11 @@ describe('UserDto', () => {
         { ...BODY, name: 'x'.repeat(MAX_USER_NAME_LENGTH + 1) },
         { ...BODY, name: 42 },
         { ...BODY, email: 'maria' },
+        // Acima do limite, o índice único do e-mail recusaria (500).
+        {
+          ...BODY,
+          email: `${'a'.repeat(MAX_EMAIL_LENGTH)}@empresa.com`,
+        },
         // O `@IsEmail()` aceitaria; o `z.email()`, não.
         { ...BODY, email: 'joão@empresa.com.br' },
         { ...BODY, email: undefined },
@@ -110,6 +120,9 @@ describe('ListUsersQueryDto', () => {
           { status: 'todos' },
           { companyId: 'x' },
           { companyId: '' },
+          // Chave repetida na query string vira array: o DTO recusa e o
+          // `z.coerce` aceita `['1']`. Fica de fora da paridade (o server é
+          // o mais estrito).
         ],
       },
     );

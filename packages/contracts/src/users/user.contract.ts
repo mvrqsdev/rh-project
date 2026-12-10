@@ -7,6 +7,9 @@ import { z } from 'zod';
  */
 export const UUID_PATTERN: RegExp = z.regexes.uuid();
 
+/** Tamanho máximo de um e-mail (RFC 5321). */
+export const MAX_EMAIL_LENGTH = 254;
+
 /** Tamanho máximo do nome do usuário. */
 export const MAX_USER_NAME_LENGTH = 200;
 
@@ -37,7 +40,7 @@ const userName = z
 // O admin não tira o próprio `isAdmin` (403).
 export const userRequestSchema = z.object({
   name: userName,
-  email: z.email(),
+  email: z.email().max(MAX_EMAIL_LENGTH),
   isAdmin: z.boolean(),
   companyIds: z.array(z.uuid()).max(MAX_USER_COMPANIES),
 });
