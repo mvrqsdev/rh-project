@@ -14,7 +14,8 @@ export async function resolveUserCompanies(
   requested: readonly string[],
   current: readonly UniqueEntityID[] = [],
 ): Promise<Either<InvalidUserCompaniesError, UniqueEntityID[]>> {
-  const ids = [...new Set(requested)];
+  // UUID em maiúsculas é o mesmo id: o banco devolve em minúsculas.
+  const ids = [...new Set(requested.map((id) => id.toLowerCase()))];
   const added = ids.filter(
     (id) => !current.some((existing) => existing.toString() === id),
   );

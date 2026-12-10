@@ -17,9 +17,12 @@ export class InMemoryUsersRepository implements UsersRepository {
 
   constructor(readonly outbox = new InMemoryOutbox()) {}
 
+  /** Como o Postgres (coluna uuid), aceita o id em maiúsculas. */
   findById(id: string): Promise<User | null> {
+    const normalized = id.toLowerCase();
+
     return Promise.resolve(
-      this.items.find((item) => item.id.toString() === id) ?? null,
+      this.items.find((item) => item.id.toString() === normalized) ?? null,
     );
   }
 

@@ -62,6 +62,23 @@ describe('CreateUserService', () => {
     ]);
   });
 
+  it('aceita o id da empresa em maiúsculas', async () => {
+    const company = makeCompany();
+    await companies.create(company);
+
+    const result = await sut.execute({
+      name: 'Maria',
+      email: 'maria@exemplo.com',
+      isAdmin: false,
+      companyIds: [company.id.toString().toUpperCase()],
+    });
+
+    expect(result.isRight()).toBe(true);
+    expect(users.items[0].companyIds.map(String)).toEqual([
+      company.id.toString(),
+    ]);
+  });
+
   it('cadastra sem empresas', async () => {
     const result = await sut.execute({
       name: 'Maria',

@@ -396,7 +396,7 @@ Os services do gerenciamento de usuários (#23) ficam em `src/domain/users/appli
 | `ListUsersService`           | Lista paginada (20 por página, até 100), filtrando por parte do nome ou do e-mail, status e empresa.  |
 | `CompleteFirstAccessService` | O usuário define a senha com o token do link: o link é gasto e ele passa a `ACTIVE`. Não abre sessão. |
 
-- **Status:** `PENDING_FIRST_ACCESS` (cadastrado, sem senha), `ACTIVE` (entra) e `INACTIVE` (desativado). Só `ACTIVE` faz login, recebe link de reset de senha e passa do guard. Reativar quem nunca definiu a senha volta para `PENDING_FIRST_ACCESS`.
+- **Status:** `PENDING_FIRST_ACCESS` (cadastrado, sem senha), `ACTIVE` (entra) e `INACTIVE` (desativado). Só `ACTIVE` faz login, recebe link de reset de senha e passa do guard. Desativar derruba o link de primeiro acesso pendente; reativar quem nunca definiu a senha volta para `PENDING_FIRST_ACCESS` e manda um link novo.
 - **Primeiro acesso:**
   1. O link (`WEB_URL/primeiro-acesso?token=…`) vale 48h e uma vez. O token tem 256 bits aleatórios; no banco fica só o SHA-256 (`users.first_access_token_hash`).
   2. O cadastro gera o evento `UserCreated` e o reenvio, o `FirstAccessResent`. Os dois vão para o outbox na transação do save, e o `SendFirstAccessEmailHandler` manda o e-mail `first-access`.
@@ -404,7 +404,7 @@ Os services do gerenciamento de usuários (#23) ficam em `src/domain/users/appli
   4. Como no reset, o token fica no payload do outbox até o e-mail sair.
 - **Trocar o e-mail** invalida o link pendente, que foi para o endereço anterior. Quem ainda está pendente recebe outro no endereço novo.
 - **Empresas:** o agregado guarda os ids numa `WatchedList` (`UserCompanyList`), e o `PrismaUsersRepository` grava só os vínculos adicionados e removidos (`user_companies`). Um vínculo novo só pode ser com empresa ativa (`InvalidUserCompaniesError`). Um vínculo antigo com uma empresa desativada depois continua.
-- **O admin não se tranca para fora:** não desativa o próprio usuário nem tira o próprio perfil de administrador (`NotAllowedError`). Assim sempre sobra ao menos um admin ativo.
+- **O admin não se tranca para fora:** não desativa o próprio usuário nem tira o próprio perfil de administrador (`NotAllowedError`), também com o id da URL em maiúsculas. Isso não cobre dois admins tirando o perfil um do outro ao mesmo tempo: o travamento otimista é por usuário. Se todos perderem o acesso, um admin volta pelo banco.
 - **Alterações simultâneas:** como nas empresas, o `PrismaUsersRepository` usa travamento otimista pelo `updated_at` (`ConcurrentUpdateError`, 409). É isso que impede o mesmo link de primeiro acesso de ser usado duas vezes ao mesmo tempo. Um e-mail repetido, mesmo numa corrida, vira `UserAlreadyExistsError` (409).
 
 ## Project setup
