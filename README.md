@@ -19,6 +19,8 @@ Monorepo do projeto, organizado com [npm workspaces](https://docs.npmjs.com/cli/
 npm ci
 ```
 
+O `npm ci` também compila o `@rh/contracts` (script `prepare`), que o server e o web importam.
+
 ## Ambiente de desenvolvimento
 
 O `docker-compose.yml` da raiz sobe os serviços que o server usa:
@@ -46,8 +48,6 @@ npm run dev:server
 
 Banco, migrations e o padrão de repositório estão no [README do server](packages/server/README.md#banco-de-dados-prisma). Os eventos de domínio e o envio de e-mail (outbox) também estão no [README do server](packages/server/README.md#eventos-e-e-mail-outbox), assim como o storage de arquivos (S3/R2) ([armazenamento](packages/server/README.md#armazenamento-de-arquivos-s3)).
 
-O `npm ci` também compila o `@rh/contracts` (script `prepare`), que o server e o web importam.
-
 ## Comandos
 
 Todos rodam a partir da raiz. Os comandos de lint e de teste rodam o script de mesmo nome em cada workspace que o tiver.
@@ -56,6 +56,8 @@ Todos rodam a partir da raiz. Os comandos de lint e de teste rodam o script de m
 | ------------------------- | ---------------------------------------------------- |
 | `npm run dev:server`      | Sobe o server em modo watch.                         |
 | `npm run dev:web`         | Sobe o web em modo de desenvolvimento.               |
+| `npm run services:up`     | Sobe PostgreSQL, Mailpit e SeaweedFS (Docker).       |
+| `npm run services:down`   | Desliga os serviços do Docker.                       |
 | `npm run build:contracts` | Compila o `@rh/contracts` para `dist/`.              |
 | `npm run dev:contracts`   | Recompila o `@rh/contracts` a cada alteração.        |
 | `npm run lint`            | Roda o ESLint em todos os workspaces.                |
