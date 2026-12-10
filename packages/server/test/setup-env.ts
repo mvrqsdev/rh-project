@@ -10,6 +10,14 @@ process.env.NODE_ENV = 'test';
 // só para a execução (test/e2e/setup-database.ts).
 process.env.DATABASE_URL = testDatabaseUrl();
 
+// E-mail dos testes: o Mailpit do docker-compose da raiz, ou o do
+// TEST_SMTP_URL. Também sempre sobrescrito. A maioria dos testes troca o
+// transporte pelo InMemoryMailTransport; só o e2e do Mailpit envia por SMTP.
+process.env.SMTP_URL = process.env.TEST_SMTP_URL || 'smtp://localhost:1025';
+process.env.MAIL_FROM = 'RH <nao-responda@rh.test>';
+// Sem o loop do relay: os testes entregam as mensagens com `relay.runOnce()`.
+process.env.OUTBOX_RELAY = 'off';
+
 // Storage dos testes: o SeaweedFS do docker-compose da raiz, ou o do
 // TEST_S3_ENDPOINT. Também sempre sobrescrito. Os testes unitários não fazem
 // request ao storage. Os e2e gravam no bucket `rh-test` (o SeaweedFS cria o

@@ -40,8 +40,8 @@ src/
 ├── domain/<contexto>/
 │   ├── enterprise/           entidades, agregados, value objects e eventos do contexto
 │   └── application/          services (casos de uso), interfaces de repositório e handlers de eventos
-├── domain/shared/application/ contratos usados por mais de um contexto (ex.: FileStorage)
-└── infra/                    Nest: http, banco, outbox, e-mail, storage, env
+├── domain/shared/application/ contratos usados por mais de um contexto (ex.: EmailSender, FileStorage)
+└── infra/                    Nest: http, banco, outbox (events/), e-mail (mail/), storage, env
 test/
 ├── events/                   InMemoryOutbox (substituto do outbox nos testes unitários)
 ├── repositories/             repositórios in-memory usados nos testes unitários dos services
@@ -126,7 +126,105 @@ O exemplo completo é o agregado `Company` (empresa):
   { provide: CompaniesRepository, useExisting: PrismaCompaniesRepository },
   ```
 
-- **Outbox:** o store PostgreSQL do `@nestjs/outbox` usa o mesmo cliente do Prisma (`fromPrisma`) e guarda as mensagens no schema `nest_outbox`. Fora de produção, ele cria e atualiza esse schema ao subir. Por enquanto o relay está desligado: os eventos só são gravados. O envio (relay, retry, dead letters e e-mail) entra na #14.
+- **Outbox:** o store PostgreSQL do `@nestjs/outbox` usa o mesmo cliente do Prisma (`fromPrisma`) e guarda as mensagens no schema `nest_outbox`. Fora de produção, ele cria e atualiza esse schema ao subir. A entrega (relay, consumidores, retry e dead letters) está em [Eventos e e-mail](#eventos-e-e-mail-outbox).
+
+## Eventos e e-mail (outbox)
+
+Os eventos de domínio saem do banco pelo relay do [`@nestjs/outbox`][nestjs-outbox], e os e-mails são enviados com o [`@nestjs/mail`][nestjs-mail]. Não há Redis nem fila externa: o PostgreSQL já guarda as mensagens, o retry e as falhas.
+
+[nestjs-outbox]: https://docs.nestjs.com/reliability/outbox
+[nestjs-mail]: https://docs.nestjs.com/application/mail
+
+### Do evento ao e-mail
+
+1. O agregado gera o evento (`addDomainEvent`), e o repositório grava o agregado e o evento na mesma transação (`AggregateTransaction`). Se a transação der rollback, o evento não existe, e nenhum e-mail sai.
+2. Depois do commit, o repositório acorda o relay (`outbox.notify()`). Sem isso, o relay pega a mensagem na próxima busca, a cada 1s.
+3. O relay entrega a mensagem ao consumidor do tópico (`@OnOutboxMessage`), na infra.
+4. O consumidor chama o handler do `application` com `deliverToHandler`.
+5. O handler envia o e-mail pelo `EmailSender`, sem saber do outbox nem do provedor.
+
+| Peça                            | Arquivo                                                                 |
+| ------------------------------- | ----------------------------------------------------------------------- |
+| Contrato do envio               | `src/domain/shared/application/email/email-sender.ts`                   |
+| Catálogo dos e-mails            | `src/domain/shared/application/email/emails.ts`                         |
+| Envio com `@nestjs/mail`        | `src/infra/mail/mailer-email-sender.ts`                                 |
+| Módulo do e-mail                | `src/infra/mail/email.module.ts` (importe para injetar o `EmailSender`) |
+| Templates                       | `src/infra/mail/templates/` (`layout.pt-BR.html` envolve todos)         |
+| Classe e exemplo de cada e-mail | `src/infra/mail/mails/` e `src/infra/mail/mails.ts`                     |
+| Pré-visualização (só em dev)    | `src/infra/mail/preview/`: http://localhost:3000/dev/mail               |
+| Configuração do outbox          | `src/infra/events/outbox-options.ts` (relay e retry)                    |
+| Consumidor → handler            | `src/infra/events/outbox-delivery.ts` (`deliverToHandler`)              |
+| Limpeza do inbox                | `src/infra/events/outbox-retention.ts` (todo dia às 3h)                 |
+| Teste e2e do fluxo inteiro      | `test/infra/mail/email-outbox.e2e-spec.ts`                              |
+
+### Ligar um handler ao outbox
+
+O handler fica no `application` do contexto e implementa `EventHandler<Evento>`. Na infra, um consumidor o liga ao tópico:
+
+```ts
+@Injectable()
+export class OnDocumentRejected {
+  constructor(private readonly handler: SendDocumentRejectedEmail) {}
+
+  @OnOutboxMessage(DOCUMENT_REJECTED, {
+    consumer: 'documents.send-document-rejected-email',
+  })
+  handle(
+    payload: DocumentRejectedEvent['payload'],
+    context: OutboxHandlerContext,
+  ) {
+    return deliverToHandler(this.handler, payload, context);
+  }
+}
+```
+
+- Registre o consumidor como provider no módulo do contexto. O módulo precisa importar o `EmailModule` para o handler receber o `EmailSender`.
+- O `consumer` identifica o handler no inbox: **não mude o nome** depois de publicado. Com um nome novo, as mensagens antigas parecem novas e são entregues de novo.
+- Um tópico pode ter vários consumidores. Se um falhar, a mensagem volta, e os que já tiveram sucesso não rodam de novo.
+
+### Criar um e-mail
+
+1. Declare o tipo em `emails.ts` (`template` e `data`) e inclua na união `Email`.
+2. Crie o template `src/infra/mail/templates/<template>.pt-BR.html`. Ele vai dentro do layout. Sintaxe: `{{ valor }}` (com escape de HTML), `{{#if}}`, `{{#each}}`, e partials em `templates/partials/`. Valores fora de aspas dentro de uma tag são recusados. O texto puro é gerado a partir do HTML.
+3. Crie a classe em `src/infra/mail/mails/<template>.mail.ts`, com o assunto e o contexto do template, e registre como provider no `EmailModule`.
+4. Adicione o e-mail em `MAILS` (`mails.ts`), com dados de exemplo. Sem isso, o código não compila.
+5. Confira em http://localhost:3000/dev/mail/<template> e envie em dev: o Mailpit mostra o e-mail em http://localhost:8025.
+
+Prepare os dados antes: datas e valores já formatados, como texto. O template não chama funções.
+
+### Retry, dead letters e reentrega
+
+- **Retry:** 12 tentativas, com espera de 10s que dobra até 10 min (com variação aleatória), o que cobre cerca de 1h de SMTP fora do ar. Uma entrega que passa de 30s conta como falha, e o envio é abortado.
+- **Dead letter:** a mensagem vai para `nest_outbox.dead_letters` quando esgota as tentativas (`exhausted`), ou na hora, num erro permanente do provedor, como endereço recusado ou template quebrado (`rejected`). Um tópico sem consumidor (ex.: no meio de um deploy) é tentado de novo, não recusado.
+- **Investigar e reprocessar:** injete o `OutboxDeadLetters`. Ainda não há tela nem rota. Se virar rota, restrinja a administradores, porque a dead letter guarda o payload inteiro.
+
+  ```ts
+  await deadLetters.list({ topic: 'documents.document-rejected' }); // mais recentes primeiro
+  await deadLetters.requeue(id); // volta para o outbox com as tentativas zeradas e o mesmo id
+  await deadLetters.purge(id); // apaga de vez
+  ```
+
+- **Reentrega:** a entrega é "pelo menos uma vez". O inbox de cada consumidor pula a mensagem que já processou, inclusive depois de um `requeue`. Se o processo cair entre o envio e o registro no inbox, o e-mail sai de novo, mas com o mesmo `Message-ID` (derivado do id da mensagem), e o cliente de e-mail descarta a cópia. Provedores que trocam o `Message-ID` (como o SES) podem entregar a cópia.
+- **Limpeza:** o outbox não apaga nada sozinho. O inbox é limpo todo dia às 3h (registros com mais de 30 dias). As dead letters ficam até alguém fazer `requeue` ou `purge`. Uma dead letter reprocessada depois de 30 dias pode reenviar e-mails que já tinham saído.
+
+### Configuração
+
+| Variável       | Para quê                                                                                                                                            |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SMTP_URL`     | SMTP de saída. Em dev, o Mailpit (`smtp://localhost:1025`). Em produção, o SMTP do provedor (SES, Resend, Postmark...), com usuário e senha na URL. |
+| `MAIL_FROM`    | Remetente padrão: `RH <nao-responda@empresa.com.br>`. O domínio precisa de SPF, DKIM e DMARC configurados no provedor.                              |
+| `OUTBOX_RELAY` | `on` (padrão) roda o relay neste processo. `off` só em instâncias que atendem a API enquanto outra roda o relay.                                    |
+
+Trocar de provedor é só trocar o `SMTP_URL`. Fora do `localhost`, o STARTTLS é obrigatório (`smtp://`, porta 587), ou use `smtps://` (porta 465).
+
+Se o seu `.env` é anterior ao e-mail, copie para ele as variáveis `SMTP_URL`, `MAIL_FROM` e `OUTBOX_RELAY` do `.env.example`. Sem `SMTP_URL` e `MAIL_FROM`, o server não sobe.
+
+### Produção
+
+- **Migrations do outbox no deploy.** Com `NODE_ENV=production`, o server não cria o schema `nest_outbox`. No deploy, antes de subir a versão nova, rode `npm run db:deploy -w server` e `npm run outbox:migrate -w server`. O `npm run outbox:status -w server` sai com erro enquanto houver migration pendente. O CI roda os dois no job `Test`. O CLI do outbox lê o `DATABASE_URL` do ambiente, não do `.env`.
+- **Desligamento:** o `main.ts` chama `app.enableShutdownHooks()`. No `SIGTERM`, o relay termina as entregas em andamento e libera as mensagens que ainda não começou, para outra instância assumir na hora. O Prisma e o pool do SMTP só fecham depois disso (`onApplicationShutdown`).
+- **Templates:** o `nest build` copia `src/infra/mail/templates/` para o `dist` (`assets` no `nest-cli.json`). Em produção, os templates ficam em cache.
+- **Pré-visualização:** a rota `/dev/mail` não existe com `NODE_ENV=production`.
 
 ## Armazenamento de arquivos (S3)
 
@@ -255,7 +353,9 @@ Os dois tipos são `projects` do mesmo `jest.config.ts` (`unit` e `e2e`), e os s
 
 - Os testes exigem **Node.js 24.9 ou superior** (o mesmo do CI). Os pacotes do Nest são só ESM, e o Jest só os carrega via `require(esm)` a partir dessa versão. Em versões menores, os testes falham com `Must use import to load ES Module`.
 - Os testes não leem o `.env`. O `test/setup-env.ts` sempre define `NODE_ENV=test` e um `DATABASE_URL` de teste, mesmo que o shell já tenha um `DATABASE_URL` exportado.
-- **Os unitários não usam banco nem storage.** Os **e2e** precisam do PostgreSQL e do SeaweedFS do docker-compose (`npm run services:up` na raiz) e do Prisma Client gerado (`npm run db:generate -w server`).
+- **Os unitários não usam banco, SMTP nem storage.** Os **e2e** precisam do PostgreSQL, do Mailpit e do SeaweedFS do docker-compose (`npm run services:up` na raiz) e do Prisma Client gerado (`npm run db:generate -w server`).
+- **E-mail nos testes:** troque o transporte pelo `InMemoryMailTransport` do `@nestjs/mail` (`.overrideProvider(MailTransport).useValue(mailbox)`) e confira com `mailbox.assertSent({ to, mail })` e `assertNotSent()`. Para simular uma falha do provedor, use `mailbox.failNext(erro)`. Só um e2e envia de verdade, para o Mailpit (`http://localhost:8025`, ou o `TEST_MAILPIT_URL`; o SMTP é o `TEST_SMTP_URL`).
+- **Outbox nos testes:** o relay não roda sozinho (`OUTBOX_RELAY=off`). O teste entrega as mensagens com `await relay.runOnce()`. Para passar do tempo de espera do retry, adiante o `Date.now()` (veja `test/infra/mail/email-outbox.e2e-spec.ts`). Os arquivos e2e dividem o banco, então confira só as mensagens da `key` do próprio teste.
 - **Storage nos e2e:** os testes gravam no bucket `rh-test` do SeaweedFS (`http://localhost:8333`, ou o `TEST_S3_ENDPOINT`). Cada teste usa chaves próprias (`e2e/<uuid>/...`) e apaga o que gravou.
 - **Cada execução dos e2e usa um banco próprio.** O `test/e2e/global-setup.ts` cria um banco `rh_e2e_<uuid>` no servidor de testes e aplica as migrations nele. O `test/e2e/global-teardown.ts` apaga esse banco no final. O banco de dev nunca é tocado.
 - O servidor de testes padrão é `postgresql://rh:rh@localhost:5432/rh`, o do docker-compose. Para usar outro, defina `TEST_DATABASE_URL`. O usuário precisa de permissão para criar bancos.

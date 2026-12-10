@@ -45,7 +45,7 @@ npm run dev:server
 
 `npm run services:down` desliga os serviços. Os dados ficam em volumes do Docker e voltam no próximo `services:up`. Para apagar tudo, use `docker compose down -v`.
 
-Banco, migrations e o padrão de repositório estão no [README do server](packages/server/README.md#banco-de-dados-prisma). O storage de arquivos (S3/R2) também está no [README do server](packages/server/README.md#armazenamento-de-arquivos-s3).
+Banco, migrations e o padrão de repositório estão no [README do server](packages/server/README.md#banco-de-dados-prisma). Os eventos de domínio e o envio de e-mail (outbox) também estão no [README do server](packages/server/README.md#eventos-e-e-mail-outbox), assim como o storage de arquivos (S3/R2) ([armazenamento](packages/server/README.md#armazenamento-de-arquivos-s3)).
 
 ## Comandos
 
@@ -93,7 +93,7 @@ O formato de cada requisição e resposta fica no `@rh/contracts`: um schema Zod
 O workflow `.github/workflows/ci.yml` roda em todo Pull Request e em todo push na `main`, com dois jobs:
 
 - **Lint:** gera o Prisma Client e compila o `@rh/contracts`, depois `npm run format:check` e `npm run lint`.
-- **Test:** gera o Prisma Client, compila o `@rh/contracts`, sobe o SeaweedFS do docker-compose, depois roda `npm test` e `npm run test:e2e`, com um PostgreSQL como serviço do job.
+- **Test:** gera o Prisma Client, compila o `@rh/contracts`, sobe o Mailpit e o SeaweedFS do docker-compose, aplica as migrations do outbox pelo CLI (`outbox:migrate` e `outbox:status`, como no deploy), depois roda `npm test` e `npm run test:e2e`, com um PostgreSQL como serviço do job.
 
 O ruleset da `main` só libera o merge quando:
 

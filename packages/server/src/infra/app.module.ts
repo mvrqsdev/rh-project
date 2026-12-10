@@ -1,10 +1,12 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
-import { OutboxModule } from '@nestjs/outbox';
+import { ScheduleModule } from '@nestjs/schedule';
 import { DatabaseModule } from './database/database.module';
 import { envSchema } from './env/env';
 import { EnvModule } from './env/env.module';
+import { EventsModule } from './events/events.module';
 import { HttpModule } from './http/http.module';
+import { EmailModule } from './mail/email.module';
 import { FileStorageModule } from './storage/file-storage.module';
 
 @Module({
@@ -16,11 +18,11 @@ import { FileStorageModule } from './storage/file-storage.module';
       ignoreEnvFile: process.env.NODE_ENV === 'test',
     }),
     EnvModule,
-    // Relay desligado até existir o primeiro consumidor: o envio (relay,
-    // retry, dead letters e e-mail) entra na #14. Por enquanto, os eventos só
-    // são gravados no outbox, na transação do agregado.
-    OutboxModule.forRoot({ relay: { enabled: false } }),
+    // Tarefas agendadas (`@Cron`), como a limpeza do inbox do outbox.
+    ScheduleModule.forRoot(),
+    EventsModule,
     DatabaseModule,
+    EmailModule,
     FileStorageModule,
     HttpModule,
   ],

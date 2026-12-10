@@ -90,6 +90,20 @@ jobs:
       - name: Gerar o Prisma Client
         run: npm run db:generate -w server
 
+      # SMTP dos e2e: o e2e do e-mail envia de verdade para o Mailpit.
+      - name: Subir o Mailpit (SMTP)
+        run: docker compose up -d --wait mailpit
+
+      # Migrations do outbox (schema `nest_outbox`) pelo CLI, como no deploy:
+      # em produção o server não cria o schema sozinho. O `status` sai com
+      # erro se alguma migration ficar pendente.
+      - name: Migrations do outbox (fluxo do deploy)
+        env:
+          DATABASE_URL: postgresql://rh:rh@localhost:5432/rh
+        run: |
+          npm run outbox:migrate -w server
+          npm run outbox:status -w server
+
       # Storage S3 dos e2e: o SeaweedFS do docker-compose. Não dá para ser
       # serviço do job, que não aceita o `command` (`server -s3`) da imagem.
       - name: Subir o SeaweedFS (S3)

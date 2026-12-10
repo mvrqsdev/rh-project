@@ -1,7 +1,10 @@
 import { envSchema } from './env';
 
 const DATABASE_URL = 'postgresql://user:pass@localhost:5432/db';
-
+const MAIL = {
+  SMTP_URL: 'smtp://localhost:1025',
+  MAIL_FROM: 'RH <nao-responda@rh.local>',
+};
 // Variáveis obrigatórias do storage.
 const S3 = {
   S3_REGION: 'us-east-1',
@@ -9,9 +12,8 @@ const S3 = {
   S3_ACCESS_KEY_ID: 'key',
   S3_SECRET_ACCESS_KEY: 'secret',
 };
-
-// Tudo que é obrigatório: base dos testes que mudam uma variável só.
-const REQUIRED = { DATABASE_URL, ...S3 };
+// Tudo que o schema exige, para os testes que mudam uma variável só.
+const REQUIRED = { DATABASE_URL, ...MAIL, ...S3 };
 
 describe('envSchema', () => {
   it('aplica os defaults de PORT e NODE_ENV', () => {
@@ -46,7 +48,7 @@ describe('envSchema', () => {
   });
 
   it('exige DATABASE_URL', () => {
-    expect(() => envSchema.parse(S3)).toThrow();
+    expect(() => envSchema.parse({ ...MAIL, ...S3 })).toThrow();
   });
 
   it('rejeita DATABASE_URL que não é URL', () => {
@@ -75,6 +77,71 @@ describe('envSchema', () => {
         envSchema.parse({ ...REQUIRED, DATABASE_URL: url }),
       ).toThrow();
     }
+  });
+
+  describe('e-mail', () => {
+    it('aceita SMTP_URL com smtp:// ou smtps://', () => {
+      for (const url of [
+        'smtp://localhost:1025',
+        'smtp://usuario:s%40nha@email-smtp.sa-east-1.amazonaws.com:587',
+        'smtps://resend:re_123@smtp.resend.com:465',
+      ]) {
+        expect(envSchema.parse({ ...REQUIRED, SMTP_URL: url }).SMTP_URL).toBe(
+          url,
+        );
+      }
+    });
+
+    it('rejeita SMTP_URL de outro protocolo ou sem protocolo', () => {
+      for (const url of [
+        'http://localhost:1025',
+        'localhost:1025',
+        'não-é-url',
+      ]) {
+        expect(() => envSchema.parse({ ...REQUIRED, SMTP_URL: url })).toThrow();
+      }
+    });
+
+    it('aceita MAIL_FROM com nome ou só o endereço', () => {
+      for (const from of [
+        'RH <nao-responda@empresa.com.br>',
+        'nao-responda@empresa.com.br',
+      ]) {
+        expect(
+          envSchema.parse({ ...REQUIRED, MAIL_FROM: from }).MAIL_FROM,
+        ).toBe(from);
+      }
+    });
+
+    it('rejeita MAIL_FROM que não é um endereço', () => {
+      for (const from of ['', 'RH', 'RH <sem-arroba>', 'a@b c@d']) {
+        expect(() =>
+          envSchema.parse({ ...REQUIRED, MAIL_FROM: from }),
+        ).toThrow();
+      }
+    });
+
+    it.each(['SMTP_URL', 'MAIL_FROM'] as const)('exige %s', (name) => {
+      const env: Record<string, string> = { ...REQUIRED };
+      delete env[name];
+
+      expect(() => envSchema.parse(env)).toThrow();
+    });
+  });
+
+  describe('outbox', () => {
+    it('liga o relay por padrão', () => {
+      expect(envSchema.parse(REQUIRED).OUTBOX_RELAY).toBe('on');
+    });
+
+    it('aceita on e off, e rejeita outros valores', () => {
+      expect(
+        envSchema.parse({ ...REQUIRED, OUTBOX_RELAY: 'off' }).OUTBOX_RELAY,
+      ).toBe('off');
+      expect(() =>
+        envSchema.parse({ ...REQUIRED, OUTBOX_RELAY: 'false' }),
+      ).toThrow();
+    });
   });
 
   describe('storage (S3)', () => {

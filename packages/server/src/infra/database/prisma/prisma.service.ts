@@ -1,6 +1,6 @@
 import {
   Injectable,
-  type OnModuleDestroy,
+  type OnApplicationShutdown,
   type OnModuleInit,
 } from '@nestjs/common';
 import { PrismaPg } from '@prisma/adapter-pg';
@@ -12,7 +12,7 @@ import { PrismaClient } from './generated/client';
 @Injectable()
 export class PrismaService
   extends PrismaClient
-  implements OnModuleInit, OnModuleDestroy
+  implements OnModuleInit, OnApplicationShutdown
 {
   constructor(env: EnvService) {
     const url = env.get('DATABASE_URL');
@@ -25,7 +25,10 @@ export class PrismaService
     await this.$connect();
   }
 
-  async onModuleDestroy(): Promise<void> {
+  // Desconecta na última fase do desligamento, e não no `onModuleDestroy`:
+  // o relay do outbox (módulo global, cujo `onModuleDestroy` roda por último)
+  // ainda grava no banco ao terminar as entregas em andamento.
+  async onApplicationShutdown(): Promise<void> {
     await this.$disconnect();
   }
 }
