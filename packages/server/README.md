@@ -40,10 +40,12 @@ src/
 ├── domain/<contexto>/
 │   ├── enterprise/           entidades, agregados, value objects e eventos do contexto
 │   └── application/          services (casos de uso), interfaces de repositório e handlers de eventos
-└── infra/                    Nest: http, banco, outbox, e-mail, env
+├── domain/shared/application/ contratos usados por mais de um contexto (ex.: FileStorage)
+└── infra/                    Nest: http, banco, outbox, e-mail, storage, env
 test/
 ├── events/                   InMemoryOutbox (substituto do outbox nos testes unitários)
-└── repositories/             repositórios in-memory usados nos testes unitários dos services
+├── repositories/             repositórios in-memory usados nos testes unitários dos services
+└── storage/                  InMemoryFileStorage (substituto do storage nos testes unitários)
 ```
 
 `core` e `domain` não importam nada de `infra`, do Nest nem do Prisma. A dependência é sempre de fora para dentro: `infra` → `application` → `enterprise` → `core`.
@@ -126,6 +128,40 @@ O exemplo completo é o agregado `Company` (empresa):
 
 - **Outbox:** o store PostgreSQL do `@nestjs/outbox` usa o mesmo cliente do Prisma (`fromPrisma`) e guarda as mensagens no schema `nest_outbox`. Fora de produção, ele cria e atualiza esse schema ao subir. Por enquanto o relay está desligado: os eventos só são gravados. O envio (relay, retry, dead letters e e-mail) entra na #14.
 
+## Armazenamento de arquivos (S3)
+
+Os documentos dos colaboradores ficam em um bucket **privado**, compatível com S3: AWS S3 ou Cloudflare R2 em produção, o SeaweedFS do docker-compose em dev. Nenhum arquivo é público, e a leitura é sempre por URL assinada de curta duração.
+
+| Camada    | Arquivo                                                                                    |
+| --------- | ------------------------------------------------------------------------------------------ |
+| Contrato  | `src/domain/shared/application/storage/file-storage.ts`                                    |
+| Infra     | `src/infra/storage/disk-file-storage.ts`, sobre o [`@nestjs/storage`][nestjs-storage]      |
+| Módulo    | `src/infra/storage/file-storage.module.ts` (importe para injetar o `FileStorage`)          |
+| Env       | `src/infra/storage/s3-disk-options.ts`: transforma as variáveis `S3_*` nas opções do disco |
+| In-memory | `test/storage/in-memory-file-storage.ts`                                                   |
+| Teste e2e | `test/infra/storage/disk-file-storage.e2e-spec.ts`                                         |
+
+[nestjs-storage]: https://docs.nestjs.com/application/file-storage
+
+O contrato `FileStorage` tem três métodos:
+
+- `upload(key, body, contentType)`: grava o arquivo, ou sobrescreve se a chave já existir. O upload passa pelo server (arquivos de até 10 MB), que valida tipo e tamanho antes de gravar.
+- `getSignedDownloadUrl(key, expiresInSeconds)`: URL de leitura temporária, de no máximo 7 dias (limite do S3). Ela não confere se o arquivo existe: para uma chave que não existe, a URL responde 404.
+- `delete(key)`: apaga o arquivo. Apagar uma chave que não existe não é erro.
+
+O mesmo código atende os três provedores: só o `.env` muda.
+
+| Provedor      | `S3_ENDPOINT`                                   | `S3_REGION`                    |
+| ------------- | ----------------------------------------------- | ------------------------------ |
+| AWS S3        | vazio ou ausente                                | região do bucket (`sa-east-1`) |
+| Cloudflare R2 | `https://<account-id>.r2.cloudflarestorage.com` | `auto`                         |
+| SeaweedFS     | `http://localhost:8333`                         | `us-east-1`                    |
+
+- Com `S3_ENDPOINT`, o bucket vai no path da URL (`endpoint/bucket/key`). Sem ele, vai no host da AWS (`bucket.s3.<região>.amazonaws.com`).
+- Na AWS e no R2, crie o bucket antes, sem acesso público. A credencial precisa de `GetObject`, `PutObject`, `DeleteObject` e `ListBucket`. Sem `ListBucket`, a leitura de uma chave inexistente devolve 403 em vez de 404.
+- Em dev, o SeaweedFS cria o bucket no primeiro upload.
+- Se o seu `.env` é anterior ao storage, copie para ele as variáveis `S3_*` do `.env.example`. Sem elas, o server não sobe.
+
 ## Project setup
 
 ```bash
@@ -199,7 +235,8 @@ Os dois tipos são `projects` do mesmo `jest.config.ts` (`unit` e `e2e`), e os s
 
 - Os testes exigem **Node.js 24.9 ou superior** (o mesmo do CI). Os pacotes do Nest são só ESM, e o Jest só os carrega via `require(esm)` a partir dessa versão. Em versões menores, os testes falham com `Must use import to load ES Module`.
 - Os testes não leem o `.env`. O `test/setup-env.ts` sempre define `NODE_ENV=test` e um `DATABASE_URL` de teste, mesmo que o shell já tenha um `DATABASE_URL` exportado.
-- **Os unitários não usam banco.** Os **e2e** precisam do PostgreSQL do docker-compose (`npm run services:up` na raiz) e do Prisma Client gerado (`npm run db:generate -w server`).
+- **Os unitários não usam banco nem storage.** Os **e2e** precisam do PostgreSQL e do SeaweedFS do docker-compose (`npm run services:up` na raiz) e do Prisma Client gerado (`npm run db:generate -w server`).
+- **Storage nos e2e:** os testes gravam no bucket `rh-test` do SeaweedFS (`http://localhost:8333`, ou o `TEST_S3_ENDPOINT`). Cada teste usa chaves próprias (`e2e/<uuid>/...`) e apaga o que gravou.
 - **Cada execução dos e2e usa um banco próprio.** O `test/e2e/global-setup.ts` cria um banco `rh_e2e_<uuid>` no servidor de testes e aplica as migrations nele. O `test/e2e/global-teardown.ts` apaga esse banco no final. O banco de dev nunca é tocado.
 - O servidor de testes padrão é `postgresql://rh:rh@localhost:5432/rh`, o do docker-compose. Para usar outro, defina `TEST_DATABASE_URL`. O usuário precisa de permissão para criar bancos.
 - Os arquivos e2e rodam em paralelo no mesmo banco: use dados únicos em cada teste (ex.: um CNPJ diferente por teste).

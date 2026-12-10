@@ -90,6 +90,11 @@ jobs:
       - name: Gerar o Prisma Client
         run: npm run db:generate -w server
 
+      # Storage S3 dos e2e: o SeaweedFS do docker-compose. Não dá para ser
+      # serviço do job, que não aceita o `command` (`server -s3`) da imagem.
+      - name: Subir o SeaweedFS (S3)
+        run: docker compose up -d --wait seaweedfs
+
       # Server e web importam o `dist` do `@rh/contracts` (fora do git): sem o
       # build, o lint (com tipos) e os testes não acham o pacote.
       - name: Buildar @rh/contracts
