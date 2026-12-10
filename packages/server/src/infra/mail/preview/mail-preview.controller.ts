@@ -1,3 +1,4 @@
+import { Public } from '@nestjs/authentication';
 import {
   Controller,
   Get,
@@ -6,13 +7,16 @@ import {
   Param,
 } from '@nestjs/common';
 import { Mailer } from '@nestjs/mail';
-import { isEmailTemplate, MAIL_LOCALE, MAILS } from '../mails';
+import type { Email } from '../../../domain/shared/application/email/emails';
+import { isEmailTemplate, MAIL_LOCALE, type MailEntry, MAILS } from '../mails';
 
 // Pré-visualização dos e-mails com os dados de exemplo de `mails.ts`, sem
 // enviar nada. Só existe fora de produção (MailPreviewModule).
 //
 //   GET /dev/mail               lista os e-mails
 //   GET /dev/mail/test-email    o HTML do e-mail, com o layout
+// Sem sessão: a rota só existe fora de produção.
+@Public()
 @Controller('dev/mail')
 export class MailPreviewController {
   constructor(private readonly mailer: Mailer) {}
@@ -34,7 +38,7 @@ export class MailPreviewController {
       throw new NotFoundException(`E-mail "${template}" não existe.`);
     }
 
-    const { mail, preview } = MAILS[template];
+    const { mail, preview }: MailEntry<Email> = MAILS[template];
     const message = await this.mailer.render(mail, {
       data: preview,
       locale: MAIL_LOCALE,

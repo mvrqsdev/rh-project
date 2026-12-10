@@ -4,12 +4,13 @@ import type {
   Email,
   EmailTemplate,
 } from '../../domain/shared/application/email/emails';
+import { PasswordResetMail } from './mails/password-reset.mail';
 import { TestEmailMail } from './mails/test-email.mail';
 
 // Idioma dos templates: `templates/<nome>.pt-BR.html`.
 export const MAIL_LOCALE = 'pt-BR';
 
-interface MailEntry<TEmail extends Email> {
+export interface MailEntry<TEmail extends Email> {
   /** Monta assunto e contexto do template (`@nestjs/mail`). Registrar no EmailModule. */
   mail: Type<Mailable<TEmail['data']>>;
   /** Dados de exemplo da rota de pré-visualização (`/dev/mail/<template>`). */
@@ -24,6 +25,14 @@ export const MAILS: {
   >;
 } = {
   'test-email': { mail: TestEmailMail, preview: { name: 'Maria Silva' } },
+  'password-reset': {
+    mail: PasswordResetMail,
+    preview: {
+      name: 'Maria Silva',
+      url: 'http://localhost:3000/redefinir-senha?token=exemplo',
+      expiresAt: '09/12/2026, 15:30',
+    },
+  },
 };
 
 export function isEmailTemplate(name: string): name is EmailTemplate {

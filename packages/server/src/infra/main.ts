@@ -1,6 +1,7 @@
 import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
+import { configureApp } from './configure-app';
 import { EnvService } from './env/env.service';
 
 async function bootstrap() {
@@ -12,8 +13,7 @@ async function bootstrap() {
   // entregas em andamento e libera os leases das que ainda não começou (outra
   // instância assume na hora). O pool do SMTP também fecha.
   app.enableShutdownHooks();
-  app.enableCors();
-  app.set('trust proxy', 1);
+  configureApp(app);
 
   await app.listen(port, '0.0.0.0');
 }

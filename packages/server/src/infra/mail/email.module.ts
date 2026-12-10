@@ -6,6 +6,7 @@ import { EnvModule } from '../env/env.module';
 import { EnvService } from '../env/env.service';
 import { MAIL_TEMPLATES_DIR } from './mail-templates-dir';
 import { MailerEmailSender } from './mailer-email-sender';
+import { PasswordResetMail } from './mails/password-reset.mail';
 import { TestEmailMail } from './mails/test-email.mail';
 import { MailPreviewModule } from './preview/mail-preview.module';
 
@@ -36,6 +37,7 @@ import { MailPreviewModule } from './preview/mail-preview.module';
   providers: [
     // Classes dos e-mails (`mails.ts`).
     TestEmailMail,
+    PasswordResetMail,
     MailerEmailSender,
     { provide: EmailSender, useExisting: MailerEmailSender },
   ],

@@ -31,3 +31,57 @@ model Company {
   @@index([name])
   @@map("companies")
 }
+
+/// Usuários do sistema (RH ou TI).
+model User {
+  id           String    @id @db.Uuid
+  name         String
+  /// Normalizado: sem espaços nas pontas, minúsculo, Unicode NFC.
+  email        String    @unique
+  /// Hash scrypt do @nestjs/authentication. Nulo antes do primeiro acesso.
+  passwordHash String?   @map("password_hash")
+  isAdmin      Boolean   @default(false) @map("is_admin")
+  isActive     Boolean   @default(true) @map("is_active")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime? @map("updated_at")
+
+  @@map("users")
+}
+
+/// Sessões do navegador (@nestjs/authentication). O id é o SHA-256 do token
+/// do cookie: o token em si não fica no banco.
+model Session {
+  id           String   @id
+  /// Sem chave estrangeira: o SessionAuth encerra a sessão de um usuário que
+  /// não existe mais, e a suíte de contrato do pacote usa ids quaisquer.
+  userId       String   @map("user_id")
+  createdAt    DateTime @map("created_at")
+  expiresAt    DateTime @map("expires_at")
+  lastActiveAt DateTime @map("last_active_at")
+  /// `pending` ou `verified` (segundo fator). Nulo sem segundo fator.
+  mfa          String?
+  /// Navegador e IP, para uma futura tela de "onde você está conectado".
+  metadata     Json?
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+/// Links enviados por e-mail (reset de senha). O id é o SHA-256 do token.
+model EmailToken {
+  id          String   @id
+  /// `password-reset` ou `email-verification`.
+  purpose     String
+  /// Sem chave estrangeira, como em `sessions`.
+  userId      String   @map("user_id")
+  email       String
+  /// SHA-256 do hash da senha quando o link saiu: trocar a senha invalida o link.
+  fingerprint String?
+  createdAt   DateTime @map("created_at")
+  expiresAt   DateTime @map("expires_at")
+
+  @@index([userId, purpose])
+  @@index([expiresAt])
+  @@map("email_tokens")
+}

@@ -26,6 +26,22 @@ export const envSchema = z.object({
   // relay, e nos testes, que chamam `relay.runOnce()`.
   OUTBOX_RELAY: z.enum(['on', 'off']).optional().default('on'),
 
+  // Endereço do web (`https://app.empresa.com.br`), só a origem, sem
+  // caminho. É a única origem com CORS e cookie de sessão liberados, e a
+  // base dos links enviados por e-mail (reset de senha).
+  WEB_URL: z
+    .url({ protocol: /^https?$/ })
+    .refine((url) => ['', '/'].includes(new URL(url).pathname), {
+      message: 'Use só a origem, sem caminho: https://app.empresa.com.br',
+    })
+    .transform((url) => new URL(url).origin),
+
+  // Administrador inicial, criado por `npm run db:seed -w server`. Só o seed
+  // exige: o server sobe sem elas.
+  SEED_ADMIN_NAME: optionalString(z.string().min(1)),
+  SEED_ADMIN_EMAIL: optionalString(z.email()),
+  SEED_ADMIN_PASSWORD: optionalString(z.string().min(8)),
+
   // Storage de arquivos compatível com S3 (AWS S3, Cloudflare R2, SeaweedFS
   // em dev). Sem S3_ENDPOINT (ou vazio), usa o endpoint da AWS da S3_REGION.
   // Com S3_ENDPOINT, usa o endereço do bucket no path (`endpoint/bucket/key`),
@@ -40,5 +56,13 @@ export const envSchema = z.object({
   S3_ACCESS_KEY_ID: z.string().min(1),
   S3_SECRET_ACCESS_KEY: z.string().min(1),
 });
+
+// Vazio conta como ausente, como no `.env.example` com a variável em branco.
+function optionalString<T extends z.ZodType<string>>(schema: T) {
+  return z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    schema.optional(),
+  );
+}
 
 export type Env = z.infer<typeof envSchema>;
