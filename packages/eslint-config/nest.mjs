@@ -48,10 +48,18 @@ export default function nest({ tsconfigRootDir }) {
       rules: {
         // Caminhos ABSOLUTOS: a regra resolve globs a partir do process.cwd(),
         // que muda conforme o ESLint é rodado (raiz, app ou VS Code).
+        // Com "/": no glob, "\" é escape. No Windows, o path.join gera "\", o
+        // glob não acha nenhum arquivo, e a regra só conhece os módulos que já
+        // lintou, acusando providers registrados conforme a ordem dos arquivos.
         '@darraghor/nestjs-typed/injectable-should-be-provided': [
           'error',
           {
-            src: [path.join(tsconfigRootDir, 'src/**/*.ts')],
+            src: [
+              path
+                .join(tsconfigRootDir, 'src/**/*.ts')
+                .split(path.sep)
+                .join('/'),
+            ],
             filterFromPaths: ['dist', 'node_modules', '.spec.', '.e2e-spec.'],
           },
         ],

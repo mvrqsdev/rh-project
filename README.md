@@ -13,12 +13,39 @@ Monorepo do projeto, organizado com [npm workspaces](https://docs.npmjs.com/cli/
 
 - **Node.js 24.9 ou superior** (o CI usa o Node 24). Os testes do server não rodam em versões menores. Veja o [README do server](packages/server/README.md#testes).
 - npm, que já vem com o Node.
+- **Docker** com Docker Compose, para os serviços de desenvolvimento (banco, e-mail e storage).
 
 ```bash
 npm ci
 ```
 
 O `npm ci` também compila o `@rh/contracts` (script `prepare`), que o server e o web importam.
+
+## Ambiente de desenvolvimento
+
+O `docker-compose.yml` da raiz sobe os serviços que o server usa:
+
+| Serviço    | Para quê                                 | Endereço                                                      |
+| ---------- | ---------------------------------------- | ------------------------------------------------------------- |
+| PostgreSQL | Banco de dados                           | `localhost:5432` (usuário `rh`, senha `rh`, banco `rh`)       |
+| Mailpit    | Captura os e-mails enviados em dev       | SMTP em `localhost:1025`, caixa em http://localhost:8025      |
+| SeaweedFS  | Storage compatível com S3 (bucket local) | `http://localhost:8333` (chave `rh`, segredo `rh-secret-dev`) |
+
+As credenciais são só de desenvolvimento. O SeaweedFS substitui o MinIO, que deixou de publicar imagem Docker pública.
+
+Primeira vez:
+
+```bash
+npm run services:up                                  # sobe os serviços e espera ficarem prontos
+cp packages/server/.env.example packages/server/.env # variáveis do server
+npm run db:generate -w server                        # gera o Prisma Client
+npm run db:deploy -w server                          # aplica as migrations no banco de dev
+npm run dev:server
+```
+
+`npm run services:down` desliga os serviços. Os dados ficam em volumes do Docker e voltam no próximo `services:up`. Para apagar tudo, use `docker compose down -v`.
+
+Banco, migrations e o padrão de repositório estão no [README do server](packages/server/README.md#banco-de-dados-prisma).
 
 ## Comandos
 
@@ -28,6 +55,8 @@ Todos rodam a partir da raiz. Os comandos de lint e de teste rodam o script de m
 | ------------------------- | ---------------------------------------------------- |
 | `npm run dev:server`      | Sobe o server em modo watch.                         |
 | `npm run dev:web`         | Sobe o web em modo de desenvolvimento.               |
+| `npm run services:up`     | Sobe PostgreSQL, Mailpit e SeaweedFS (Docker).       |
+| `npm run services:down`   | Desliga os serviços do Docker.                       |
 | `npm run build:contracts` | Compila o `@rh/contracts` para `dist/`.              |
 | `npm run dev:contracts`   | Recompila o `@rh/contracts` a cada alteração.        |
 | `npm run lint`            | Roda o ESLint em todos os workspaces.                |
@@ -63,8 +92,8 @@ O formato de cada requisição e resposta fica no `@rh/contracts`: um schema Zod
 
 O workflow `.github/workflows/ci.yml` roda em todo Pull Request e em todo push na `main`, com dois jobs:
 
-- **Lint:** compila o `@rh/contracts`, depois `npm run format:check` e `npm run lint`.
-- **Test:** compila o `@rh/contracts`, depois `npm test` e `npm run test:e2e`.
+- **Lint:** gera o Prisma Client e compila o `@rh/contracts`, depois `npm run format:check` e `npm run lint`.
+- **Test:** gera o Prisma Client e compila o `@rh/contracts`, depois `npm test` e `npm run test:e2e`, com um PostgreSQL como serviço do job.
 
 O ruleset da `main` só libera o merge quando:
 

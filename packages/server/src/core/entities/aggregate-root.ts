@@ -16,7 +16,14 @@ export abstract class AggregateRoot<Props> extends Entity<Props> {
     this._domainEvents.push(domainEvent);
   }
 
-  clearEvents(): void {
-    this._domainEvents = [];
+  /**
+   * Remove os eventos já gravados no outbox. Sem argumento, remove todos.
+   * Com a lista do que foi gravado, mantém os eventos que o agregado gerou
+   * enquanto o save estava em andamento: eles vão no próximo save.
+   */
+  clearEvents(saved: readonly DomainEvent[] = this._domainEvents): void {
+    this._domainEvents = this._domainEvents.filter(
+      (event) => !saved.includes(event),
+    );
   }
 }
