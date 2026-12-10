@@ -1,5 +1,8 @@
 import { UniqueEntityID } from '../../../../core/entities/unique-entity-id';
 import { Company } from './company';
+import { Cnpj } from './value-objects/cnpj';
+
+const CNPJ = Cnpj.fromTrusted('11222333000181');
 
 describe('Company', () => {
   it('cria a empresa com id novo e data de criação', () => {
@@ -7,12 +10,12 @@ describe('Company', () => {
 
     const company = Company.create({
       name: 'Acme Ltda',
-      cnpj: '12345678000195',
+      cnpj: CNPJ,
     });
 
     expect(company.id).toBeInstanceOf(UniqueEntityID);
     expect(company.name).toBe('Acme Ltda');
-    expect(company.cnpj).toBe('12345678000195');
+    expect(company.cnpj).toBe(CNPJ);
     expect(company.createdAt.getTime()).toBeGreaterThanOrEqual(
       before.getTime(),
     );
@@ -25,7 +28,7 @@ describe('Company', () => {
     const updatedAt = new Date('2026-02-01T10:00:00.000Z');
 
     const company = Company.create(
-      { name: 'Acme Ltda', cnpj: '12345678000195', createdAt, updatedAt },
+      { name: 'Acme Ltda', cnpj: CNPJ, createdAt, updatedAt },
       id,
     );
 
@@ -37,7 +40,7 @@ describe('Company', () => {
   it('atualiza o nome e registra a data da alteração', () => {
     const company = Company.create({
       name: 'Acme Ltda',
-      cnpj: '12345678000195',
+      cnpj: CNPJ,
     });
 
     company.rename('Acme Indústria Ltda');
@@ -49,11 +52,41 @@ describe('Company', () => {
   it('não gera eventos de domínio', () => {
     const company = Company.create({
       name: 'Acme Ltda',
-      cnpj: '12345678000195',
+      cnpj: CNPJ,
     });
 
     company.rename('Outra');
 
     expect(company.domainEvents).toHaveLength(0);
+  });
+
+  it('nasce ativa e sem logo', () => {
+    const company = Company.create({ name: ' Acme Ltda ', cnpj: CNPJ });
+
+    expect(company.isActive).toBe(true);
+    expect(company.logoKey).toBeNull();
+    expect(company.name).toBe('Acme Ltda');
+  });
+
+  it('troca a logo e devolve a anterior', () => {
+    const company = Company.create({ name: 'Acme Ltda', cnpj: CNPJ });
+
+    expect(company.changeLogo('logo-1.png')).toBeNull();
+    expect(company.changeLogo('logo-2.png')).toBe('logo-1.png');
+    expect(company.logoKey).toBe('logo-2.png');
+  });
+
+  it('desativa e ativa, marcando a alteração só quando muda', () => {
+    const company = Company.create({ name: 'Acme Ltda', cnpj: CNPJ });
+
+    company.activate();
+    expect(company.updatedAt).toBeNull();
+
+    company.deactivate();
+    expect(company.isActive).toBe(false);
+    expect(company.updatedAt).toBeInstanceOf(Date);
+
+    company.activate();
+    expect(company.isActive).toBe(true);
   });
 });
