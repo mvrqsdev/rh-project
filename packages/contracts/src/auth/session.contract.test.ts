@@ -6,6 +6,7 @@ const user = {
   name: 'Maria',
   email: 'maria@empresa.com.br',
   isAdmin: false,
+  companies: [{ id: '5f0c2b1a-7d3e-4c2b-9a1f-0e9d8c7b6a5f', name: 'Mérya' }],
 };
 
 describe('sessionResponseSchema', () => {
@@ -17,6 +18,11 @@ describe('sessionResponseSchema', () => {
     ['id que não é UUID', { ...user, id: '1' }],
     ['sem isAdmin', { id: user.id, name: user.name, email: user.email }],
     ['e-mail inválido', { ...user, email: 'maria' }],
+    ['sem companies', { ...user, companies: undefined }],
+    [
+      'empresa com id inválido',
+      { ...user, companies: [{ id: '1', name: 'X' }] },
+    ],
   ])('recusa %s', (_, body) => {
     expect(sessionResponseSchema.safeParse({ user: body }).success).toBe(false);
   });

@@ -4,6 +4,17 @@ import type { Env } from '../env/env';
 // Página do web que recebe `?token=…`, pede a senha nova e faz o POST.
 export const PASSWORD_RESET_PATH = '/redefinir-senha';
 
+// Página do web que recebe o link de primeiro acesso (`?token=…`), pede a
+// senha e faz o POST.
+export const FIRST_ACCESS_PATH = '/primeiro-acesso';
+
+/** O link de primeiro acesso que vai no e-mail. */
+export function firstAccessUrl(webUrl: string, token: string): string {
+  const url = new URL(FIRST_ACCESS_PATH, webUrl);
+  url.searchParams.set('token', token);
+  return url.toString();
+}
+
 // Configuração do `@nestjs/authentication`.
 //
 // - Sessão no servidor, no cookie `__Host-sid` (httpOnly, Secure,

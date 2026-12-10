@@ -46,6 +46,19 @@ export class PrismaCompaniesRepository implements CompaniesRepository {
     return raw ? this.toDomain(raw) : null;
   }
 
+  async findManyByIds(ids: string[]): Promise<Company[]> {
+    const valid = ids.filter((id) => UUID.test(id));
+    if (valid.length === 0) {
+      return [];
+    }
+
+    const rows = await this.prisma.company.findMany({
+      where: { id: { in: valid } },
+    });
+
+    return rows.map((row) => this.toDomain(row));
+  }
+
   async findMany({
     page,
     perPage,

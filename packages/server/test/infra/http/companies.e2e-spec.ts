@@ -84,6 +84,8 @@ describe('Empresas (e2e)', () => {
     const user = User.create({
       name: 'Maria',
       email: `e2e-${randomUUID()}@rh.test`,
+      // Sem senha (a sessão é aberta direto), mas já ativo.
+      status: 'ACTIVE',
       ...overrides,
     });
     await users.create(user);

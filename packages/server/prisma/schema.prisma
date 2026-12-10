@@ -28,24 +28,56 @@ model Company {
   createdAt DateTime  @default(now()) @map("created_at")
   updatedAt DateTime? @map("updated_at")
 
+  users UserCompany[]
+
   @@index([name])
   @@map("companies")
 }
 
+/// Situação do usuário. Inativo não entra; pendente ainda não definiu a senha.
+enum UserStatus {
+  PENDING_FIRST_ACCESS
+  ACTIVE
+  INACTIVE
+
+  @@map("user_status")
+}
+
 /// Usuários do sistema (RH ou TI).
 model User {
-  id           String    @id @db.Uuid
-  name         String
+  id                        String         @id @db.Uuid
+  name                      String
   /// Normalizado: sem espaços nas pontas, minúsculo, Unicode NFC.
-  email        String    @unique
+  email                     String         @unique
   /// Hash scrypt do @nestjs/authentication. Nulo antes do primeiro acesso.
-  passwordHash String?   @map("password_hash")
-  isAdmin      Boolean   @default(false) @map("is_admin")
-  isActive     Boolean   @default(true) @map("is_active")
-  createdAt    DateTime  @default(now()) @map("created_at")
-  updatedAt    DateTime? @map("updated_at")
+  passwordHash              String?        @map("password_hash")
+  isAdmin                   Boolean        @default(false) @map("is_admin")
+  status                    UserStatus
+  /// SHA-256 do token do link de primeiro acesso: o token em si não fica no
+  /// banco. Nulo depois do primeiro acesso. Reenviar troca o hash (o link
+  /// anterior deixa de valer).
+  firstAccessTokenHash      String?        @unique @map("first_access_token_hash")
+  firstAccessTokenExpiresAt DateTime?      @map("first_access_token_expires_at")
+  createdAt                 DateTime       @default(now()) @map("created_at")
+  updatedAt                 DateTime?      @map("updated_at")
+  companies                 UserCompany[]
 
+  @@index([name])
   @@map("users")
+}
+
+/// Empresas que o usuário (RH) pode acessar. O agregado User guarda a lista
+/// numa WatchedList: o repositório insere e apaga só o que mudou.
+model UserCompany {
+  userId    String  @map("user_id") @db.Uuid
+  companyId String  @map("company_id") @db.Uuid
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Empresa não é excluída, só desativada: o vínculo não some sozinho.
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+
+  @@id([userId, companyId])
+  @@index([companyId])
+  @@map("user_companies")
 }
 
 /// Sessões do navegador (@nestjs/authentication). O id é o SHA-256 do token
