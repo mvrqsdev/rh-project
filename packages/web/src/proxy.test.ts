@@ -28,7 +28,7 @@ describe('proxy', () => {
     expect(response.headers.get('x-middleware-next')).toBe('1');
   });
 
-  it.each(['/login', '/esqueci-senha', '/redefinir-senha'])(
+  it.each(['/login', '/esqueci-senha', '/redefinir-senha', '/primeiro-acesso'])(
     'abre %s sem sessão',
     (path) => {
       expect(proxy(request(path)).headers.get('x-middleware-next')).toBe('1');
@@ -61,13 +61,14 @@ describe('proxy', () => {
     expect(response.headers.get('x-middleware-next')).toBe('1');
   });
 
-  it('logado, o link de reset do e-mail ainda abre', () => {
-    const response = proxy(
-      request('/redefinir-senha?token=abc', { session: true }),
-    );
+  it.each(['/redefinir-senha?token=abc', '/primeiro-acesso?token=abc'])(
+    'logado, o link do e-mail %s ainda abre',
+    (path) => {
+      const response = proxy(request(path, { session: true }));
 
-    expect(response.headers.get('x-middleware-next')).toBe('1');
-  });
+      expect(response.headers.get('x-middleware-next')).toBe('1');
+    },
+  );
 });
 
 describe('config.matcher', () => {

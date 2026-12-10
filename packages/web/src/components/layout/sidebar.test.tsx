@@ -16,6 +16,7 @@ const rh = {
   name: 'Bruno Lima',
   email: 'bruno@rh.test',
   isAdmin: false,
+  companies: [],
 };
 const admin = { ...rh, isAdmin: true };
 

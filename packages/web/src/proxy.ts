@@ -3,7 +3,12 @@ import { safeNextPath } from './lib/auth/next-path';
 import { SESSION_COOKIE } from './lib/auth/session-cookie';
 
 /** Páginas abertas sem sessão (links dos e-mails incluídos). */
-const PUBLIC_PATHS = ['/login', '/esqueci-senha', '/redefinir-senha'];
+const PUBLIC_PATHS = [
+  '/login',
+  '/esqueci-senha',
+  '/redefinir-senha',
+  '/primeiro-acesso',
+];
 
 /**
  * Páginas só para quem não está logado: logado, vai para o `?next=` ou o

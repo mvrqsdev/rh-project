@@ -14,7 +14,13 @@ vi.mock('next/navigation', () => ({
 }));
 vi.mock('@/lib/api/auth', () => ({ signIn: vi.fn() }));
 
-const user = { id: 'u1', name: 'Ana', email: 'ana@rh.test', isAdmin: false };
+const user = {
+  id: 'u1',
+  name: 'Ana',
+  email: 'ana@rh.test',
+  isAdmin: false,
+  companies: [],
+};
 
 beforeEach(() => {
   window.history.replaceState(null, '', '/login');
