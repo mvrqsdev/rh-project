@@ -14,7 +14,13 @@ vi.mock('@/lib/api/auth', () => ({
   signOut: vi.fn(),
 }));
 
-const admin = { id: 'u1', name: 'Ana', email: 'ana@rh.test', isAdmin: true };
+const admin = {
+  id: 'u1',
+  name: 'Ana',
+  email: 'ana@rh.test',
+  isAdmin: true,
+  companies: [],
+};
 
 afterEach(() => {
   vi.clearAllMocks();
