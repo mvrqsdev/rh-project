@@ -30,6 +30,12 @@ export class InMemoryCompaniesRepository implements CompaniesRepository {
     );
   }
 
+  findManyByIds(ids: string[]): Promise<Company[]> {
+    return Promise.resolve(
+      this.items.filter((item) => ids.includes(item.id.toString())),
+    );
+  }
+
   findMany({
     page,
     perPage,

@@ -1,4 +1,7 @@
-import { authenticationOptions } from './authentication-options';
+import {
+  authenticationOptions,
+  firstAccessUrl,
+} from './authentication-options';
 
 describe('authenticationOptions', () => {
   const options = authenticationOptions({
@@ -29,5 +32,13 @@ describe('authenticationOptions', () => {
         ip: '10.0.0.1',
       }),
     ).toEqual({ userAgent: 'Firefox', ip: '10.0.0.1' });
+  });
+});
+
+describe('firstAccessUrl', () => {
+  it('aponta para a página de primeiro acesso do web, com o token', () => {
+    expect(firstAccessUrl('https://app.empresa.com.br', 'a-b_c')).toBe(
+      'https://app.empresa.com.br/primeiro-acesso?token=a-b_c',
+    );
   });
 });

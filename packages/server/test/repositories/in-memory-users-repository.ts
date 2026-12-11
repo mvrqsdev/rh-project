@@ -1,18 +1,28 @@
-import type { UsersRepository } from '../../src/domain/users/application/repositories/users-repository';
+import type { Paginated } from '../../src/core/repositories/pagination-params';
+import type {
+  FindManyUsersParams,
+  UsersRepository,
+} from '../../src/domain/users/application/repositories/users-repository';
+import { UserAlreadyExistsError } from '../../src/domain/users/application/services/errors/user-already-exists-error';
 import { User } from '../../src/domain/users/enterprise/entities/user';
 import { InMemoryOutbox } from '../events/in-memory-outbox';
 
-// Substituto do PrismaUsersRepository nos testes unitários. Falha onde o
-// banco falharia: `create` com id ou e-mail repetido e `save` de um usuário
-// que não existe.
+// Substituto do PrismaUsersRepository nos testes unitários. Como o
+// repositório real, grava os eventos do agregado no outbox, depois limpa os
+// eventos e faz `commit()` da lista de empresas. Falha onde o banco falharia:
+// `create` com id repetido, e-mail de outro usuário (`UserAlreadyExistsError`)
+// e `save` de um usuário que não existe.
 export class InMemoryUsersRepository implements UsersRepository {
   readonly items: User[] = [];
 
   constructor(readonly outbox = new InMemoryOutbox()) {}
 
+  /** Como o Postgres (coluna uuid), aceita o id em maiúsculas. */
   findById(id: string): Promise<User | null> {
+    const normalized = id.toLowerCase();
+
     return Promise.resolve(
-      this.items.find((item) => item.id.toString() === id) ?? null,
+      this.items.find((item) => item.id.toString() === normalized) ?? null,
     );
   }
 
@@ -24,16 +34,50 @@ export class InMemoryUsersRepository implements UsersRepository {
     );
   }
 
-  create(user: User): Promise<void> {
-    const duplicate = this.items.find(
-      (item) => item.id.equals(user.id) || item.email === user.email,
+  findByFirstAccessTokenHash(hash: string): Promise<User | null> {
+    return Promise.resolve(
+      this.items.find((item) => item.firstAccessToken?.hash === hash) ?? null,
     );
-    if (duplicate) {
-      return Promise.reject(
-        new Error(
-          `Usuário duplicado (id ${user.id.toString()} ou e-mail ${user.email}).`,
-        ),
+  }
+
+  findMany({
+    page,
+    perPage,
+    search,
+    status,
+    companyId,
+  }: FindManyUsersParams): Promise<Paginated<User>> {
+    const term = search?.toLowerCase();
+    const matching = this.items
+      .filter(
+        (item) =>
+          (!term ||
+            item.name.toLowerCase().includes(term) ||
+            item.email.includes(term)) &&
+          (!status || item.status === status) &&
+          (!companyId ||
+            item.companyIds.some((id) => id.toString() === companyId)),
+      )
+      .sort(
+        (a, b) =>
+          a.name.localeCompare(b.name, 'pt-BR') ||
+          a.id.toString().localeCompare(b.id.toString()),
       );
+
+    return Promise.resolve({
+      items: matching.slice((page - 1) * perPage, page * perPage),
+      total: matching.length,
+    });
+  }
+
+  create(user: User): Promise<void> {
+    if (this.items.some((item) => item.id.equals(user.id))) {
+      return Promise.reject(
+        new Error(`Usuário ${user.id.toString()} já existe.`),
+      );
+    }
+    if (this.emailTakenByAnother(user)) {
+      return Promise.reject(new UserAlreadyExistsError(user.email));
     }
 
     this.items.push(user);
@@ -50,14 +94,24 @@ export class InMemoryUsersRepository implements UsersRepository {
         ),
       );
     }
+    if (this.emailTakenByAnother(user)) {
+      return Promise.reject(new UserAlreadyExistsError(user.email));
+    }
 
     this.items[index] = user;
     this.commit(user);
     return Promise.resolve();
   }
 
+  private emailTakenByAnother(user: User): boolean {
+    return this.items.some(
+      (item) => !item.id.equals(user.id) && item.email === user.email,
+    );
+  }
+
   private commit(user: User): void {
     this.outbox.add(user);
     user.clearEvents();
+    user.companies.commit();
   }
 }

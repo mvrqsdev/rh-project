@@ -25,6 +25,8 @@ export interface FindManyCompaniesParams extends PaginationParams {
 export abstract class CompaniesRepository {
   abstract findById(id: string): Promise<Company | null>;
   abstract findByCnpj(cnpj: string): Promise<Company | null>;
+  /** As que existem, em qualquer ordem. Ids que não existem são ignorados. */
+  abstract findManyByIds(ids: string[]): Promise<Company[]>;
   /** Ordenadas pelo nome. */
   abstract findMany(
     params: FindManyCompaniesParams,

@@ -1,3 +1,4 @@
+import { ConcurrentUpdateError } from '../../../../core/errors/errors/concurrent-update-error';
 import { FakePasswordHasher } from '../../../../../test/cryptography/fake-password-hasher';
 import { InMemoryUsersRepository } from '../../../../../test/repositories/in-memory-users-repository';
 import { User } from '../../enterprise/entities/user';
@@ -65,7 +66,7 @@ describe('AuthenticateUserService', () => {
   });
 
   it('recusa usuário inativo com a mesma resposta, mesmo com a senha certa', async () => {
-    await givenUser({ isActive: false });
+    await givenUser({ status: 'INACTIVE' });
 
     const result = await sut.execute({
       email: 'maria@exemplo.com',
@@ -98,6 +99,20 @@ describe('AuthenticateUserService', () => {
     expect(
       (await usersRepository.findById(user.id.toString()))?.passwordHash,
     ).toBe('hashed:senha-certa');
+  });
+
+  it('o login vale mesmo se o rehash esbarrar numa alteração simultânea', async () => {
+    await givenUser({ passwordHash: 'old:senha-certa' });
+    jest
+      .spyOn(usersRepository, 'save')
+      .mockRejectedValueOnce(new ConcurrentUpdateError());
+
+    const result = await sut.execute({
+      email: 'maria@exemplo.com',
+      password: 'senha-certa',
+    });
+
+    expect(result.isRight()).toBe(true);
   });
 
   it('não regrava o hash quando ele já é atual', async () => {

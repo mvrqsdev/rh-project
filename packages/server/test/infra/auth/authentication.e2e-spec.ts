@@ -214,6 +214,7 @@ describe('Autenticação (e2e)', () => {
           name: 'Maria',
           email: user.email,
           isAdmin: false,
+          companies: [],
         },
       });
       const setCookie = ([] as string[]).concat(response.headers['set-cookie']);
@@ -226,7 +227,10 @@ describe('Autenticação (e2e)', () => {
 
     it('responde 401 com a mesma mensagem para senha errada, e-mail sem conta e usuário inativo', async () => {
       const user = await givenUser({}, 'senha-certa-123');
-      const inactive = await givenUser({ isActive: false }, 'senha-certa-123');
+      const inactive = await givenUser(
+        { status: 'INACTIVE' },
+        'senha-certa-123',
+      );
 
       for (const body of [
         { email: user.email, password: 'senha-errada' },
@@ -309,6 +313,7 @@ describe('Autenticação (e2e)', () => {
         name: user.name,
         email: user.email,
         isAdmin: true,
+        companies: [],
       });
     });
 
@@ -317,7 +322,7 @@ describe('Autenticação (e2e)', () => {
       const cookie = await sessionCookie(user);
       await prisma.user.update({
         where: { id: user.id.toString() },
-        data: { isActive: false },
+        data: { status: 'INACTIVE' },
       });
 
       await http().get('/auth/me').set('Cookie', cookie).expect(401);
@@ -487,7 +492,7 @@ describe('Autenticação (e2e)', () => {
     });
 
     it('não envia nada para um usuário inativo', async () => {
-      const user = await givenUser({ isActive: false });
+      const user = await givenUser({ status: 'INACTIVE' });
 
       await forgotPassword(user.email).expect(202);
       await settle();

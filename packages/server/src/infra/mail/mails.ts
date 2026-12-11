@@ -4,6 +4,7 @@ import type {
   Email,
   EmailTemplate,
 } from '../../domain/shared/application/email/emails';
+import { FirstAccessMail } from './mails/first-access.mail';
 import { PasswordResetMail } from './mails/password-reset.mail';
 import { TestEmailMail } from './mails/test-email.mail';
 
@@ -31,6 +32,14 @@ export const MAILS: {
       name: 'Maria Silva',
       url: 'http://localhost:3000/redefinir-senha?token=exemplo',
       expiresAt: '09/12/2026, 15:30',
+    },
+  },
+  'first-access': {
+    mail: FirstAccessMail,
+    preview: {
+      name: 'Maria Silva',
+      url: 'http://localhost:3000/primeiro-acesso?token=exemplo',
+      expiresAt: '11/12/2026, 15:30',
     },
   },
 };
