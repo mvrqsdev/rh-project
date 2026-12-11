@@ -214,6 +214,7 @@ describe('Autenticação (e2e)', () => {
           name: 'Maria',
           email: user.email,
           isAdmin: false,
+          companies: [],
         },
       });
       const setCookie = ([] as string[]).concat(response.headers['set-cookie']);
@@ -312,6 +313,7 @@ describe('Autenticação (e2e)', () => {
         name: user.name,
         email: user.email,
         isAdmin: true,
+        companies: [],
       });
     });
 

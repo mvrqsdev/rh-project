@@ -17,7 +17,7 @@ export type CompleteFirstAccessResponse = Either<
 >;
 
 // O usuário abre o link do e-mail e define a senha: o link é gasto e ele
-// passa a `ACTIVE`. Não abre sessão: ele entra pelo login, como no reset.
+// passa a `ACTIVE`. A sessão fica com a rota (`POST /auth/first-access`).
 //
 // Dois envios do mesmo link ao mesmo tempo: o save do segundo esbarra no
 // travamento otimista do repositório (`ConcurrentUpdateError`) e não grava.

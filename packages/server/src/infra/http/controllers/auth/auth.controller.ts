@@ -18,11 +18,14 @@ import {
 import { SkipThrottle, Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import type { SessionResponse } from '@rh/contracts';
 import { AuthenticateUserService } from '../../../../domain/users/application/services/authenticate-user.service';
+import { CompleteFirstAccessService } from '../../../../domain/users/application/services/complete-first-access.service';
 import type { User } from '../../../../domain/users/enterprise/entities/user';
+import { FirstAccessDto } from '../../dtos/auth/first-access.dto';
 import { ForgotPasswordDto } from '../../dtos/auth/forgot-password.dto';
 import { ResetPasswordDto } from '../../dtos/auth/reset-password.dto';
 import { SignInDto } from '../../dtos/auth/sign-in.dto';
 import { AuthUserPresenter } from '../../presenters/users/auth-user.presenter';
+import { UserCompanies } from '../../presenters/users/user-companies';
 import { FORGOT_PASSWORD_THROTTLE } from '../../throttling';
 
 // Sessão do web: o cookie `__Host-sid` é gravado e apagado pelo
@@ -33,7 +36,13 @@ export class AuthController {
     private readonly authenticateUser: AuthenticateUserService,
     private readonly signInService: SignInService,
     private readonly passwordReset: PasswordResetService,
+    private readonly completeFirstAccess: CompleteFirstAccessService,
+    private readonly userCompanies: UserCompanies,
   ) {}
+
+  private async present(user: User): Promise<SessionResponse> {
+    return AuthUserPresenter.toHTTP(user, await this.userCompanies.for([user]));
+  }
 
   /**
    * Confere e-mail e senha e abre a sessão. 401 com a mesma mensagem para
@@ -55,7 +64,7 @@ export class AuthController {
     // fixation) e recusa um login vindo de outra origem (403).
     await this.signInService.signIn(user.id.toString(), { method: 'password' });
 
-    return AuthUserPresenter.toHTTP(user);
+    return this.present(user);
   }
 
   /**
@@ -70,8 +79,8 @@ export class AuthController {
   }
 
   @Get('me')
-  me(@CurrentUser() user: User): SessionResponse {
-    return AuthUserPresenter.toHTTP(user);
+  me(@CurrentUser() user: User): Promise<SessionResponse> {
+    return this.present(user);
   }
 
   /**
@@ -104,5 +113,27 @@ export class AuthController {
         'Link inválido ou expirado. Peça um novo em "Esqueci minha senha".',
       );
     }
+  }
+
+  /**
+   * Primeiro acesso: define a senha com o token do link do e-mail de
+   * cadastro. O link deixa de valer, o usuário passa a ativo e já entra: a
+   * sessão abre como no login.
+   */
+  @Public()
+  @UseGuards(ThrottlerGuard)
+  @SkipThrottle({ email: true })
+  @Post('first-access')
+  @HttpCode(HttpStatus.OK)
+  async firstAccess(@Body() body: FirstAccessDto): Promise<SessionResponse> {
+    const result = await this.completeFirstAccess.execute(body);
+    if (result.isLeft()) {
+      throw new BadRequestException(result.value.message);
+    }
+
+    const { user } = result.value;
+    await this.signInService.signIn(user.id.toString(), { method: 'password' });
+
+    return this.present(user);
   }
 }
