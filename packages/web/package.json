@@ -13,16 +13,22 @@
     "test:cov": "vitest run --coverage"
   },
   "dependencies": {
+    "@hookform/resolvers": "^7.0.13",
     "@rh/contracts": "*",
+    "@tanstack/react-query": "^5.108.7",
     "next": "16.4.6",
     "react": "19.3.0",
-    "react-dom": "19.3.0"
+    "react-dom": "19.3.0",
+    "react-hook-form": "^7.93.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@rh/eslint-config": "*",
     "@tailwindcss/turbopack": "4.3.3",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.15",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
@@ -31,7 +37,6 @@
     "jsdom": "^29.1.1",
     "tailwindcss": "4.3.3",
     "typescript": "^5",
-    "vitest": "^5.1.1",
-    "@rh/eslint-config": "*"
+    "vitest": "^5.1.1"
   }
 }

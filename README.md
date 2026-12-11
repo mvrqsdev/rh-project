@@ -41,8 +41,17 @@ cp packages/server/.env.example packages/server/.env # variáveis do server
 npm run db:generate -w server                        # gera o Prisma Client
 npm run db:deploy -w server                          # aplica as migrations no banco de dev
 npm run db:seed -w server                            # cria o admin (defina SEED_ADMIN_PASSWORD no .env)
-npm run dev:server
+npm run dev:server                                   # API em http://localhost:4000
 ```
+
+Em outro terminal, o web:
+
+```bash
+cp packages/web/.env.example packages/web/.env       # endereço do server (API_URL)
+npm run dev:web                                      # http://localhost:3000
+```
+
+Entre com o `SEED_ADMIN_EMAIL` e a `SEED_ADMIN_PASSWORD` do `.env` do server. Os e-mails (esqueci minha senha, primeiro acesso) chegam no Mailpit.
 
 `npm run services:down` desliga os serviços. Os dados ficam em volumes do Docker e voltam no próximo `services:up`. Para apagar tudo, use `docker compose down -v`.
 
