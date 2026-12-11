@@ -6,6 +6,7 @@ import { EnvModule } from '../env/env.module';
 import { EnvService } from '../env/env.service';
 import { MAIL_TEMPLATES_DIR } from './mail-templates-dir';
 import { MailerEmailSender } from './mailer-email-sender';
+import { FirstAccessMail } from './mails/first-access.mail';
 import { PasswordResetMail } from './mails/password-reset.mail';
 import { TestEmailMail } from './mails/test-email.mail';
 import { MailPreviewModule } from './preview/mail-preview.module';
@@ -38,6 +39,7 @@ import { MailPreviewModule } from './preview/mail-preview.module';
     // Classes dos e-mails (`mails.ts`).
     TestEmailMail,
     PasswordResetMail,
+    FirstAccessMail,
     MailerEmailSender,
     { provide: EmailSender, useExisting: MailerEmailSender },
   ],

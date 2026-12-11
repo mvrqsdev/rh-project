@@ -1,0 +1,26 @@
+<p style="margin: 0 0 16px">Olá, {{ name }}.</p>
+<p style="margin: 0 0 24px">
+  Você recebeu acesso ao RH. Para entrar, crie a sua senha pelo botão abaixo.
+</p>
+<p style="margin: 0 0 24px">
+  <a
+    href="{{ url }}"
+    style="
+      display: inline-block;
+      padding: 12px 24px;
+      border-radius: 6px;
+      background: #18181b;
+      color: #ffffff;
+      font-weight: bold;
+      text-decoration: none;
+    "
+    >Criar senha</a
+  >
+</p>
+<p style="margin: 0 0 16px">
+  O link vale até {{ expiresAt }} (horário de Brasília) e só pode ser usado uma
+  vez. Se ele vencer, peça a um administrador que envie outro.
+</p>
+<p style="margin: 0; color: #71717a; font-size: 14px">
+  Se você não esperava este e-mail, ignore-o.
+</p>

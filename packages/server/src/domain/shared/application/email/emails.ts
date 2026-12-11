@@ -18,6 +18,13 @@ export interface PasswordResetEmail {
   data: { name: string; url: string; expiresAt: string };
 }
 
-export type Email = TestEmail | PasswordResetEmail;
+// Link de primeiro acesso, no cadastro e nos reenvios (#23). `expiresAt` já
+// formatado em pt-BR.
+export interface FirstAccessEmail {
+  template: 'first-access';
+  data: { name: string; url: string; expiresAt: string };
+}
+
+export type Email = TestEmail | PasswordResetEmail | FirstAccessEmail;
 
 export type EmailTemplate = Email['template'];
