@@ -4,16 +4,24 @@
 // vezes), e o prazo evita que ele reapareça numa visita posterior.
 const TTL_MS = 5_000;
 
-let pending: { message: string; at: number } | null = null;
+export interface Flash {
+  message: string;
+  tone: 'success' | 'error';
+}
 
-export function setFlash(message: string): void {
-  pending = { message, at: Date.now() };
+let pending: (Flash & { at: number }) | null = null;
+
+export function setFlash(
+  message: string,
+  tone: Flash['tone'] = 'success',
+): void {
+  pending = { message, tone, at: Date.now() };
 }
 
 /** O aviso pendente, se ainda estiver no prazo. */
-export function peekFlash(): string | null {
+export function peekFlash(): Flash | null {
   if (!pending || Date.now() - pending.at > TTL_MS) return null;
-  return pending.message;
+  return { message: pending.message, tone: pending.tone };
 }
 
 /** Só para os testes. */

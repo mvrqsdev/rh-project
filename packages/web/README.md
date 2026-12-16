@@ -49,6 +49,22 @@ O cliente fica em `src/lib/api/client.ts` (`apiFetch`):
 - [React Hook Form](https://react-hook-form.com) com o `zodResolver` e os schemas do `@rh/contracts`: o web valida com as mesmas regras do server.
 - As mensagens de validação em português ficam em `src/lib/validation.ts`, que configura o zod. Todo formulário importa esse módulo.
 - Um erro do server aparece acima do formulário (`setError('root.server')`). Quando o erro é de um campo (ex.: e-mail já usado), use `setError('<campo>')`.
+- **Aviso para a próxima página:** `setFlash(mensagem, tom)` (`src/lib/flash.ts`) deixa um aviso para a página seguinte mostrar, como "Empresa cadastrada" na lista depois de salvar.
+
+## Empresas
+
+Telas só para administradores (`RequireAdmin`; o server também recusa com 403):
+
+| Página           | O que faz                                                                                   |
+| ---------------- | ------------------------------------------------------------------------------------------- |
+| `/empresas`      | Lista com logo, nome, CNPJ formatado e status. Filtros por nome e status na URL, paginação. |
+| `/empresas/nova` | Cadastro: nome, CNPJ e logo.                                                                |
+| `/empresas/[id]` | Edição dos mesmos campos.                                                                   |
+
+- **CNPJ (`src/lib/cnpj.ts`):** máscara enquanto se digita, numérica ou alfanumérica (`12.ABC.345/01DE-35`), e conferência dos dígitos verificadores com o mesmo cálculo do server.
+- **Logo:** escolhida com preview e conferida no formulário (PNG, JPG ou WebP, até 2 MB). Vai numa segunda chamada (`PUT /companies/:id/logo`, multipart), depois de salvar nome e CNPJ. Se o cadastro deu certo e só a logo falhou, a tela segue para a edição com o aviso, para tentar a logo de novo sem cadastrar a empresa duas vezes. Na edição, trocar só a logo não regrava nome e CNPJ.
+- **Ativar e desativar:** pela lista, com confirmação. Depois de qualquer mudança, `invalidateCompanies` (`src/lib/companies/queries.ts`) atualiza as listas de empresas, a de usuários (que mostra as empresas vinculadas) e a sessão.
+- **Logo na tela:** a `logoUrl` é uma URL assinada que expira em 1h. As consultas de empresas ficam frescas por 10 minutos e buscam de novo depois disso.
 
 ## Testes
 

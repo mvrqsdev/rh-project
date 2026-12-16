@@ -21,7 +21,8 @@ import { createUser, updateUser } from '@/lib/api/users';
 import { SESSION_QUERY_KEY, useSessionUser } from '@/lib/auth/session';
 import { errorMessage } from '@/lib/errors';
 import { setFlash } from '@/lib/flash';
-import { USERS_KEY, useAllCompanies } from '@/lib/users/queries';
+import { useAllCompanies } from '@/lib/companies/queries';
+import { USERS_KEY } from '@/lib/users/queries';
 import { CompanyPicker } from './company-picker';
 
 /**

@@ -97,7 +97,7 @@ describe('UserForm', () => {
       isAdmin: true,
       companyIds: [merya.id, cdip.id],
     });
-    expect(peekFlash()).toBe(
+    expect(peekFlash()?.message).toBe(
       'Carla Dias foi cadastrado. O link de primeiro acesso foi enviado para carla@rh.test.',
     );
   });
@@ -214,7 +214,7 @@ describe('UserForm', () => {
     await waitFor(() =>
       expect(navigation.push).toHaveBeenCalledWith('/usuarios'),
     );
-    expect(peekFlash()).toBe('Alterações em Bruno Lima salvas.');
+    expect(peekFlash()?.message).toBe('Alterações em Bruno Lima salvas.');
   });
 
   it('desmarcar a empresa desativada remove o vínculo', async () => {
