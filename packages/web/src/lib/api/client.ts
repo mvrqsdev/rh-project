@@ -24,7 +24,10 @@ export class ApiError extends Error {
 
 export interface ApiRequest<T> {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
-  /** Vai como JSON. */
+  /**
+   * Vai como JSON. Um `FormData` (upload de arquivo) vai como multipart, e o
+   * navegador monta o content-type com o boundary.
+   */
   body?: unknown;
   /** Valida a resposta. Sem schema, o corpo é ignorado. */
   schema?: z.ZodType<T>;
@@ -104,13 +107,13 @@ export async function apiFetch<T = void>(
     onUnauthorized = 'expire',
   }: ApiRequest<T> = {},
 ): Promise<T> {
+  const json = body !== undefined && !(body instanceof FormData);
   let response: Response;
   try {
     response = await fetch(`${API_PREFIX}${path}`, {
       method,
-      headers:
-        body === undefined ? undefined : { 'content-type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      headers: json ? { 'content-type': 'application/json' } : undefined,
+      body: json ? JSON.stringify(body) : (body as FormData | undefined),
       signal,
     });
   } catch (error) {

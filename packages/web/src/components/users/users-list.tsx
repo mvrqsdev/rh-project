@@ -9,7 +9,7 @@ import {
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useLayoutEffect, useState } from 'react';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -18,23 +18,15 @@ import { Spinner } from '@/components/ui/spinner';
 import { changeUserStatus, resendFirstAccess } from '@/lib/api/users';
 import { useSessionUser } from '@/lib/auth/session';
 import { errorMessage } from '@/lib/errors';
-import { peekFlash } from '@/lib/flash';
-import { USERS_KEY, useAllCompanies, useUsersList } from '@/lib/users/queries';
+import { param } from '@/lib/url-params';
+import { usePageNotice } from '@/lib/use-page-notice';
+import { useAllCompanies } from '@/lib/companies/queries';
+import { USERS_KEY, useUsersList } from '@/lib/users/queries';
 import { USER_STATUS_LABELS, UserStatusBadge } from './user-status';
 
 export const USERS_PER_PAGE = 20;
 
 const { shape } = listUsersQuerySchema;
-
-/** Um valor da URL validado pelo contrato; inválido ou vazio, fica de fora. */
-function param<T>(
-  schema: { safeParse(value: unknown): { success: boolean; data?: T } },
-  value: string | null,
-): T | undefined {
-  if (value === null || value.trim() === '') return undefined;
-  const result = schema.safeParse(value.trim());
-  return result.success ? result.data : undefined;
-}
 
 /**
  * Os filtros vêm da URL: o voltar do navegador mantém a busca e a página.
@@ -61,14 +53,12 @@ export function UsersList() {
   const { data: me } = useSessionUser();
   const users = useUsersList(query);
   const companies = useAllCompanies();
-  const [notice, setNotice] = useState<{
-    tone: 'success' | 'error';
-    message: string;
-  } | null>(() => {
-    const flash = peekFlash();
-    return flash ? { tone: 'success', message: flash } : null;
-  });
+  const [notice, setNotice] = usePageNotice('/usuarios');
   const [pending, setPending] = useState<PendingAction>(null);
+
+  // Saindo da página com a confirmação aberta, ela não reaparece na volta
+  // (o Next guarda o estado da página escondida).
+  useLayoutEffect(() => () => setPending(null), []);
 
   function navigate(changes: Partial<Record<keyof ListUsersQuery, string>>) {
     const params = new URLSearchParams(searchParams);

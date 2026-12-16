@@ -258,7 +258,7 @@ describe('UsersList', () => {
   });
 
   it('mostra o aviso deixado pelo formulário', async () => {
-    setFlash('Carla Dias foi cadastrado.');
+    setFlash('/usuarios', 'Carla Dias foi cadastrado.');
     respondWith();
     renderWithClient(<UsersList />, { session: me });
 

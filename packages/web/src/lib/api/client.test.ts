@@ -42,6 +42,21 @@ describe('apiFetch', () => {
     });
   });
 
+  it('manda FormData como multipart, sem content-type próprio', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ id: 1 }));
+    const form = new FormData();
+    form.append('logo', new File(['png'], 'logo.png', { type: 'image/png' }));
+
+    await apiFetch('/companies/c1/logo', { method: 'PUT', body: form });
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/companies/c1/logo', {
+      method: 'PUT',
+      headers: undefined,
+      body: form,
+      signal: undefined,
+    });
+  });
+
   it('GET sem corpo nem content-type; sem schema, ignora a resposta', async () => {
     fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
 

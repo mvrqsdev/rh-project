@@ -18,9 +18,12 @@ export function renderWithClient(
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
   if (session) client.setQueryData(SESSION_QUERY_KEY, session);
-  const result = render(
-    <QueryClientProvider client={client}>{ui}</QueryClientProvider>,
-  );
+  // Como wrapper, o provider continua num `rerender`.
+  const result = render(ui, {
+    wrapper: ({ children }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    ),
+  });
   return { client, ...result };
 }
 
