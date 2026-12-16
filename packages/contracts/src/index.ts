@@ -6,4 +6,5 @@ export * from './auth/session.contract.js';
 export * from './auth/sign-in.contract.js';
 export * from './companies/company.contract.js';
 export * from './health/health.contract.js';
+export * from './me/active-company.contract.js';
 export * from './users/user.contract.js';

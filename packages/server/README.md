@@ -276,6 +276,8 @@ O link vai no payload da mensagem do outbox até o e-mail sair, normalmente por 
 
 O `{ user }` do login, do primeiro acesso e do `/auth/me` leva `companies`: as empresas **ativas** vinculadas ao usuário, em ordem de nome. Vazio para um usuário do RH: o web avisa que ele procure a TI.
 
+O login e o primeiro acesso também definem a empresa ativa (cookie `__Host-company`), e o logout a apaga. Veja [Empresa ativa e escopo por empresa](#empresa-ativa-e-escopo-por-empresa).
+
 Os corpos e as respostas seguem os contratos de `@rh/contracts` (`signInRequestSchema`, `sessionResponseSchema`, `forgotPasswordRequestSchema`, `resetPasswordRequestSchema`). A senha nova tem pelo menos 8 caracteres (`MIN_PASSWORD_LENGTH`) e até 4096 bytes em UTF-8 (`fitsPasswordHash`, o limite do hash).
 
 - **Login:** o `AuthenticateUserService` confere a senha e o `SignInService.signIn()` do pacote grava o cookie, apaga a sessão anterior do navegador (session fixation) e recusa um login vindo de outra origem (403).
@@ -430,6 +432,58 @@ Todas só para administradores (`@AdminOnly()` no `UsersController`): 401 sem se
   - 403: o admin desativando a si mesmo ou tirando o próprio perfil;
   - 404: usuário que não existe;
   - 409: e-mail de outro usuário, reenvio para quem já fez o primeiro acesso ou está inativo, e alteração simultânea.
+
+## Empresa ativa e escopo por empresa
+
+O usuário do RH trabalha numa empresa por vez, escolhida no seletor da sidebar (#25). Todo dado do RH (templates da empresa, colaboradores, solicitações) pertence a uma empresa e só aparece nela.
+
+### Empresa ativa
+
+- **Onde fica:** num cookie httpOnly do server, `__Host-company` (Secure, SameSite=Lax, Path=/, 30 dias). Todas as abas do navegador ficam na mesma empresa; outro navegador tem a sua. O cookie só guarda a escolha: vínculo e status são conferidos a cada requisição, então trocar o valor dele não dá acesso a nada.
+- **"Disponível":** a empresa está vinculada ao usuário e ativa. Ser admin não muda isso: dá acesso às telas da TI, não aos dados de todas as empresas.
+- **No login e no primeiro acesso:** a empresa ativa é a última usada, se ainda estiver disponível. Senão, a primeira disponível, em ordem de nome. Sem nenhuma, fica sem empresa e o cookie é apagado. O logout também apaga o cookie.
+- **Última usada:** a coluna `users.last_company_id`, gravada ao trocar de empresa. É uma preferência, não um dado do cadastro: `UsersRepository.saveLastCompany` grava só ela, sem mexer no `updated_at`. Assim trocar de empresa não dá conflito com a edição de um admin, e o `save` dessa edição não desfaz a troca.
+
+| Service                      | O que faz                                                                                           |
+| ---------------------------- | --------------------------------------------------------------------------------------------------- |
+| `GetActiveCompanyService`    | Empresas disponíveis e a ativa: a selecionada no navegador → a última usada → a primeira → nenhuma. |
+| `SwitchActiveCompanyService` | Troca para uma empresa disponível (senão `NotAllowedError`) e a grava como última usada.            |
+| `CheckCompanyAccessService`  | A cada requisição do RH: a empresa ativa está vinculada ao usuário e ativa? Usado pelo guard.       |
+
+### Rotas
+
+| Rota                     | O que faz                                                                                                                                                                        |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /me/companies`      | `{ companies: [{ id, name, logoUrl }], activeCompanyId }`. Se a selecionada não estiver mais disponível (ou faltar o cookie), resolve outra pela regra e grava o cookie de novo. |
+| `PUT /me/active-company` | `{ "companyId": "<uuid>" }`. Troca a empresa e devolve o mesmo formato. 403 para empresa não vinculada, desativada ou que não existe.                                            |
+
+Contratos: `myCompaniesResponseSchema`, `switchActiveCompanyRequestSchema` e `activeCompanyUnavailableErrorSchema`, no `@rh/contracts`.
+
+### Escopo nas rotas do RH
+
+Todo controller com dados do RH usa `@CompanyScoped()` e recebe a empresa com `@ActiveCompany()` (`src/infra/http/company-scope/`; importe o `CompanyScopeModule` no módulo dos controllers):
+
+```ts
+@CompanyScoped()
+@Controller('/employees')
+export class EmployeesController {
+  @Get(':id')
+  async get(@ActiveCompany() companyId: string, @Param('id') id: string) {
+    const result = await this.getEmployee.execute({
+      companyId,
+      employeeId: id,
+    });
+    // ...
+  }
+}
+```
+
+- **O guard (`CompanyScopeGuard`):** roda depois do guard da sessão, que lê o usuário do banco a cada requisição. Confere a empresa do cookie com o `CheckCompanyAccessService`. Desvincular o usuário ou desativar a empresa corta o acesso já na próxima requisição.
+- **Toda rota do RH precisa do `@CompanyScoped()`:** o escopo não é aplicado por padrão. Uma rota do RH sem o guard fica sem escopo; o `@ActiveCompany()` sem o guard falha (500), mas só se a rota o usar.
+- **O 403:** sem empresa selecionada, ou com uma empresa indisponível, a resposta é 403 com `code: "ACTIVE_COMPANY_UNAVAILABLE"` (`activeCompanyUnavailableErrorSchema`). O web reconhece pelo `code`, busca o `GET /me/companies` (que cai na próxima empresa disponível) e recarrega a tela.
+- **Abas desatualizadas (409):** o cookie é um só para todas as abas. Se o usuário troca de empresa numa aba, outra aba ainda mostra a anterior. Por isso o web manda em toda requisição do RH a empresa que a tela mostra, no cabeçalho `X-Active-Company` (`ACTIVE_COMPANY_HEADER`). Se ela não for a do cookie, a resposta é 409 com `code: "ACTIVE_COMPANY_CHANGED"` (`activeCompanyChangedErrorSchema`), e nada é lido nem gravado na empresa que a tela não mostra. O web então recarrega a tela na empresa atual. Sem o cabeçalho (ex.: curl), vale só o cookie.
+- **Convenção para services e repositórios do RH:** eles **sempre** recebem o `companyId` e filtram por ele, inclusive na busca por id (`findById(companyId, id)`, nunca só pelo id). Um registro de outra empresa é tratado como inexistente: 404, não 403, para não revelar que o id existe. O guard garante que o usuário pode trabalhar na empresa; o filtro garante que o dado é dela. Um sem o outro não basta.
+- **Teste:** `test/infra/http/active-company.e2e-spec.ts` mostra a convenção numa rota de teste. Cada controller do RH deve ter um e2e garantindo que os dados de uma empresa não aparecem na outra.
 
 ## Project setup
 

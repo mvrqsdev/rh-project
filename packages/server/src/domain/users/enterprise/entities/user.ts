@@ -40,6 +40,11 @@ export interface UserProps {
   firstAccessToken: FirstAccessToken | null;
   /** Empresas que o usuário pode acessar. */
   companies: UserCompanyList;
+  /**
+   * A última empresa escolhida no seletor, ou `null`. Pode ter sido
+   * desvinculada ou desativada depois: quem usa confere.
+   */
+  lastCompanyId: UniqueEntityID | null;
   createdAt: Date;
   updatedAt: Date | null;
 }
@@ -82,6 +87,25 @@ export class User extends AggregateRoot<UserProps> {
 
   get companyIds(): readonly UniqueEntityID[] {
     return this.props.companies.getItems();
+  }
+
+  /** Vinculado a esta empresa (id em qualquer caixa). */
+  isLinkedTo(companyId: string): boolean {
+    const id = companyId.toLowerCase();
+    return this.companyIds.some((linked) => linked.toString() === id);
+  }
+
+  get lastCompanyId(): UniqueEntityID | null {
+    return this.props.lastCompanyId;
+  }
+
+  /**
+   * Lembra a empresa escolhida no seletor. É uma preferência, não um dado do
+   * cadastro: não conta como alteração do usuário (`updatedAt`), e o
+   * repositório a grava à parte (`saveLastCompany`).
+   */
+  rememberCompany(companyId: UniqueEntityID | null): void {
+    this.props.lastCompanyId = companyId;
   }
 
   get createdAt(): Date {
@@ -262,6 +286,7 @@ export class User extends AggregateRoot<UserProps> {
       | 'status'
       | 'firstAccessToken'
       | 'companies'
+      | 'lastCompanyId'
       | 'createdAt'
       | 'updatedAt'
     >,
@@ -279,6 +304,7 @@ export class User extends AggregateRoot<UserProps> {
           props.status ?? (passwordHash ? 'ACTIVE' : 'PENDING_FIRST_ACCESS'),
         firstAccessToken: props.firstAccessToken ?? null,
         companies: props.companies ?? new UserCompanyList(),
+        lastCompanyId: props.lastCompanyId ?? null,
         createdAt: props.createdAt ?? new Date(),
         updatedAt: props.updatedAt ?? null,
       },
