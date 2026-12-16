@@ -49,3 +49,24 @@ export const activeCompanyUnavailableErrorSchema = z.object({
 export type ActiveCompanyUnavailableError = z.infer<
   typeof activeCompanyUnavailableErrorSchema
 >;
+
+/**
+ * Cabeçalho com a empresa que a tela está mostrando. O cookie é um só para
+ * todas as abas: se o usuário trocou de empresa em outra aba, esta ainda
+ * mostra a anterior. Com o cabeçalho diferente do cookie, as rotas do RH
+ * respondem 409 `ACTIVE_COMPANY_CHANGED`, em vez de gravar na empresa errada.
+ */
+export const ACTIVE_COMPANY_HEADER = 'X-Active-Company';
+
+/** O `code` do 409: a empresa ativa mudou (em outra aba). */
+export const ACTIVE_COMPANY_CHANGED = 'ACTIVE_COMPANY_CHANGED';
+
+export const activeCompanyChangedErrorSchema = z.object({
+  statusCode: z.literal(409),
+  code: z.literal(ACTIVE_COMPANY_CHANGED),
+  message: z.string(),
+});
+
+export type ActiveCompanyChangedError = z.infer<
+  typeof activeCompanyChangedErrorSchema
+>;

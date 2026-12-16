@@ -1,3 +1,4 @@
+import type { UniqueEntityID } from '../../src/core/entities/unique-entity-id';
 import type { Paginated } from '../../src/core/repositories/pagination-params';
 import type {
   FindManyUsersParams,
@@ -12,8 +13,12 @@ import { InMemoryOutbox } from '../events/in-memory-outbox';
 // eventos e faz `commit()` da lista de empresas. Falha onde o banco falharia:
 // `create` com id repetido, e-mail de outro usuário (`UserAlreadyExistsError`)
 // e `save` de um usuário que não existe.
+//
+// A última empresa usada fica à parte, como a coluna que só o
+// `saveLastCompany` grava: o `save` não a muda.
 export class InMemoryUsersRepository implements UsersRepository {
   readonly items: User[] = [];
+  private readonly lastCompanies = new Map<string, UniqueEntityID | null>();
 
   constructor(readonly outbox = new InMemoryOutbox()) {}
 
@@ -81,6 +86,7 @@ export class InMemoryUsersRepository implements UsersRepository {
     }
 
     this.items.push(user);
+    this.lastCompanies.set(user.id.toString(), user.lastCompanyId);
     this.commit(user);
     return Promise.resolve();
   }
@@ -99,8 +105,15 @@ export class InMemoryUsersRepository implements UsersRepository {
     }
 
     this.items[index] = user;
+    // Como o Prisma: o save não grava a última empresa usada.
+    user.rememberCompany(this.lastCompanies.get(user.id.toString()) ?? null);
     this.commit(user);
     return Promise.resolve();
+  }
+
+  /** O que o `saveLastCompany` gravou por último (ou o `create`). */
+  storedLastCompany(userId: string): UniqueEntityID | null {
+    return this.lastCompanies.get(userId) ?? null;
   }
 
   saveLastCompany(user: User): Promise<void> {
@@ -110,7 +123,8 @@ export class InMemoryUsersRepository implements UsersRepository {
         new Error(`Usuário ${user.id.toString()} não existe.`),
       );
     }
-    if (user.lastCompanyId) stored.rememberCompany(user.lastCompanyId);
+    this.lastCompanies.set(user.id.toString(), user.lastCompanyId);
+    stored.rememberCompany(user.lastCompanyId);
     return Promise.resolve();
   }
 

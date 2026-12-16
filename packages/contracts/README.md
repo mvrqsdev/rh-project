@@ -22,7 +22,8 @@ src/
 ├── health/health.contract.ts        GET /health                  healthResponseSchema / HealthResponse
 ├── me/active-company.contract.ts    /me/companies,               myCompaniesResponseSchema,
 │                                    /me/active-company           switchActiveCompanyRequestSchema,
-│                                                                 activeCompanyUnavailableErrorSchema (403 do RH)
+│                                                                 activeCompanyUnavailableErrorSchema (403 do RH),
+│                                                                 activeCompanyChangedErrorSchema (409 do RH)
 ├── users/user.contract.ts           /users (só admin)            userRequestSchema, listUsersQuerySchema,
 │                                                                 userResponseSchema, userListResponseSchema...
 └── index.ts                         exporta todos

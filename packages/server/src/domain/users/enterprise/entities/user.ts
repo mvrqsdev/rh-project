@@ -104,7 +104,7 @@ export class User extends AggregateRoot<UserProps> {
    * cadastro: não conta como alteração do usuário (`updatedAt`), e o
    * repositório a grava à parte (`saveLastCompany`).
    */
-  rememberCompany(companyId: UniqueEntityID): void {
+  rememberCompany(companyId: UniqueEntityID | null): void {
     this.props.lastCompanyId = companyId;
   }
 

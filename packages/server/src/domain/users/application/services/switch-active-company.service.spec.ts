@@ -39,9 +39,40 @@ describe('SwitchActiveCompanyService', () => {
     expect(result.isRight()).toBe(true);
     expect(result.isRight() && result.value.company).toBe(bravo);
     expect(result.isRight() && result.value.companies).toEqual([alfa, bravo]);
-    expect(users.items[0].lastCompanyId?.equals(bravo.id)).toBe(true);
+    expect(users.storedLastCompany(user.id.toString())?.equals(bravo.id)).toBe(
+      true,
+    );
     // Preferência, não alteração do cadastro.
     expect(user.updatedAt).toBe(updatedAt);
+  });
+
+  it('o save de uma edição feita antes da troca não a desfaz', async () => {
+    const [alfa, bravo] = [makeCompany(), makeCompany()];
+    await companies.create(alfa);
+    await companies.create(bravo);
+    const user = makeUser({
+      companies: new UserCompanyList([alfa.id, bravo.id]),
+      lastCompanyId: alfa.id,
+    });
+    await users.create(user);
+    // Um admin abriu o usuário antes da troca (ainda com a Alfa).
+    const editing = makeUser(
+      {
+        email: user.email,
+        companies: new UserCompanyList([alfa.id, bravo.id]),
+        lastCompanyId: alfa.id,
+      },
+      user.id,
+    );
+
+    await sut.execute({ user, companyId: bravo.id.toString() });
+    editing.rename('Maria Souza');
+    await users.save(editing);
+
+    expect(users.storedLastCompany(user.id.toString())?.equals(bravo.id)).toBe(
+      true,
+    );
+    expect(users.items[0].lastCompanyId?.equals(bravo.id)).toBe(true);
   });
 
   it.each([
@@ -62,7 +93,7 @@ describe('SwitchActiveCompanyService', () => {
 
     expect(result.isLeft()).toBe(true);
     expect(result.value).toBeInstanceOf(NotAllowedError);
-    expect(users.items[0].lastCompanyId).toBeNull();
+    expect(users.storedLastCompany(user.id.toString())).toBeNull();
   });
 
   it('recusa um id que não existe', async () => {

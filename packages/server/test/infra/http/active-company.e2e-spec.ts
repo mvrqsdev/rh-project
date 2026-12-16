@@ -15,6 +15,8 @@ import { InMemoryMailTransport, MailTransport } from '@nestjs/mail';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import {
+  ACTIVE_COMPANY_CHANGED,
+  ACTIVE_COMPANY_HEADER,
   ACTIVE_COMPANY_UNAVAILABLE,
   myCompaniesResponseSchema,
 } from '@rh/contracts';
@@ -399,6 +401,23 @@ describe('Empresa ativa e escopo por empresa (e2e)', () => {
       expect(deBravo.body.records).toEqual([
         records.find((record) => record.companyId === bravo.id.toString()),
       ]);
+    });
+
+    it('a tela mostrando outra empresa (trocada em outra aba): 409', async () => {
+      const user = await givenUser([alfa, bravo]);
+      // O cookie (de todas as abas) já está na Bravo.
+      const cookie = withCompany(await sessionFor(user), bravo.id.toString());
+
+      const stale = await scoped('', cookie)
+        .set(ACTIVE_COMPANY_HEADER, alfa.id.toString())
+        .expect(409);
+      expect(stale.body.code).toBe(ACTIVE_COMPANY_CHANGED);
+
+      // A tela atualizada manda a empresa certa (qualquer caixa).
+      const fresh = await scoped('', cookie)
+        .set(ACTIVE_COMPANY_HEADER, bravo.id.toString().toUpperCase())
+        .expect(200);
+      expect(fresh.body.companyId).toBe(bravo.id.toString());
     });
 
     it('registro de outra empresa pelo id: 404', async () => {

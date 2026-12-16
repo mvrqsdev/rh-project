@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ACTIVE_COMPANY_CHANGED,
   ACTIVE_COMPANY_UNAVAILABLE,
+  activeCompanyChangedErrorSchema,
   activeCompanyUnavailableErrorSchema,
   myCompaniesResponseSchema,
   switchActiveCompanyRequestSchema,
@@ -37,6 +39,24 @@ describe('switchActiveCompanyRequestSchema', () => {
       switchActiveCompanyRequestSchema.safeParse({ companyId: 'abc' }).success,
     ).toBe(false);
     expect(switchActiveCompanyRequestSchema.safeParse({}).success).toBe(false);
+  });
+});
+
+describe('activeCompanyChangedErrorSchema', () => {
+  it('reconhece o 409 da empresa trocada em outra aba', () => {
+    expect(
+      activeCompanyChangedErrorSchema.safeParse({
+        statusCode: 409,
+        code: ACTIVE_COMPANY_CHANGED,
+        message: 'A empresa ativa mudou.',
+      }).success,
+    ).toBe(true);
+    expect(
+      activeCompanyChangedErrorSchema.safeParse({
+        statusCode: 409,
+        message: 'O registro foi alterado por outra operação.',
+      }).success,
+    ).toBe(false);
   });
 });
 

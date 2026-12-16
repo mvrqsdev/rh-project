@@ -29,10 +29,20 @@ export function readActiveCompanyCookie(request: Request): string | undefined {
   for (const part of header.split(';')) {
     const separator = part.indexOf('=');
     if (separator === -1) continue;
-    if (part.slice(0, separator).trim() !== ACTIVE_COMPANY_COOKIE) continue;
-    return part.slice(separator + 1).trim() || undefined;
+    if (trimSpaces(part.slice(0, separator)) !== ACTIVE_COMPANY_COOKIE) {
+      continue;
+    }
+    return trimSpaces(part.slice(separator + 1)) || undefined;
   }
   return undefined;
+}
+
+// Só espaço e tab (RFC 6265), como o leitor do `@nestjs/authentication`.
+// O `trim()` tiraria também U+00A0 e U+FEFF: um subdomínio irmão poderia
+// gravar `\u00A0__Host-company`, que o navegador guarda como um cookie comum
+// (sem as regras do prefixo), e ele seria lido como o nosso.
+function trimSpaces(value: string): string {
+  return value.replace(/^[ \t]+|[ \t]+$/g, '');
 }
 
 /** Grava a empresa ativa, ou apaga o cookie com `null`. */

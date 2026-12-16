@@ -36,6 +36,23 @@ describe('active company cookie', () => {
     ).toBeUndefined();
   });
 
+  it('não aceita um cookie plantado com espaço não separável no nome', () => {
+    // Um subdomínio irmão grava "\u00A0__Host-company" sem as regras do
+    // prefixo; o navegador o manda antes do nosso se o Path for mais longo.
+    expect(
+      readActiveCompanyCookie(
+        requestWith(
+          `\u00A0${ACTIVE_COMPANY_COOKIE}=plantado; ${ACTIVE_COMPANY_COOKIE}=c1`,
+        ),
+      ),
+    ).toBe('c1');
+    expect(
+      readActiveCompanyCookie(
+        requestWith(`\uFEFF${ACTIVE_COMPANY_COOKIE}=plantado`),
+      ),
+    ).toBeUndefined();
+  });
+
   it('grava httpOnly, Secure, SameSite=Lax e Path=/; null apaga', () => {
     const response = { cookie: jest.fn(), clearCookie: jest.fn() };
 

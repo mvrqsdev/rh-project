@@ -1,5 +1,6 @@
 import {
   type CanActivate,
+  ConflictException,
   createParamDecorator,
   type ExecutionContext,
   ForbiddenException,
@@ -7,7 +8,11 @@ import {
   UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
-import { ACTIVE_COMPANY_UNAVAILABLE } from '@rh/contracts';
+import {
+  ACTIVE_COMPANY_CHANGED,
+  ACTIVE_COMPANY_HEADER,
+  ACTIVE_COMPANY_UNAVAILABLE,
+} from '@rh/contracts';
 import type { Request } from 'express';
 import { CheckCompanyAccessService } from '../../../domain/users/application/services/check-company-access.service';
 import type { User } from '../../../domain/users/enterprise/entities/user';
@@ -28,10 +33,26 @@ export function activeCompanyUnavailable(message: string): ForbiddenException {
   });
 }
 
+/** O 409 de quando a tela mostra outra empresa que não a do cookie. */
+export function activeCompanyChanged(): ConflictException {
+  return new ConflictException({
+    statusCode: 409,
+    error: 'Conflict',
+    code: ACTIVE_COMPANY_CHANGED,
+    message:
+      'A empresa foi trocada em outra aba. A tela vai mostrar a empresa atual.',
+  });
+}
+
 // Escopo por empresa das rotas do RH. Roda depois do guard global do
 // `@nestjs/authentication`, que já leu o usuário do banco nesta requisição.
 // Exige a empresa ativa (cookie) vinculada ao usuário e ativa; senão, 403
 // com o `code` ACTIVE_COMPANY_UNAVAILABLE. Admin não é exceção.
+//
+// O cookie é um só para todas as abas. Se a requisição diz qual empresa a
+// tela mostra (`X-Active-Company`) e ela não é a do cookie (o usuário
+// trocou em outra aba), responde 409 ACTIVE_COMPANY_CHANGED: nada é lido nem
+// gravado na empresa que a tela não está mostrando.
 @Injectable()
 export class CompanyScopeGuard implements CanActivate {
   constructor(private readonly checkCompanyAccess: CheckCompanyAccessService) {}
@@ -58,7 +79,13 @@ export class CompanyScopeGuard implements CanActivate {
       throw activeCompanyUnavailable(result.value.message);
     }
 
-    request.activeCompanyId = result.value.company.id.toString();
+    const activeCompanyId = result.value.company.id.toString();
+    const shown = request.header(ACTIVE_COMPANY_HEADER);
+    if (shown !== undefined && shown.toLowerCase() !== activeCompanyId) {
+      throw activeCompanyChanged();
+    }
+
+    request.activeCompanyId = activeCompanyId;
     return true;
   }
 }
