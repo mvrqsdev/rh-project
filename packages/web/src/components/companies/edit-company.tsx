@@ -2,14 +2,13 @@
 
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { useState } from 'react';
 import { Alert } from '@/components/ui/alert';
 import { Spinner } from '@/components/ui/spinner';
 import { ApiError } from '@/lib/api/client';
 import { formatCnpj } from '@/lib/cnpj';
 import { useCompany } from '@/lib/companies/queries';
 import { errorMessage } from '@/lib/errors';
-import { peekFlash } from '@/lib/flash';
+import { usePageNotice } from '@/lib/use-page-notice';
 import { CompanyForm } from './company-form';
 import { CompanyStatusBadge } from './company-status';
 
@@ -18,7 +17,7 @@ export function EditCompany() {
   const { id } = useParams<{ id: string }>();
   const company = useCompany(id);
   // Vindo do cadastro com a logo recusada: o aviso explica o que faltou.
-  const [notice] = useState(peekFlash);
+  const [notice] = usePageNotice(`/empresas/${id}`);
 
   if (company.isPending) return <Spinner />;
   if (company.isError) {

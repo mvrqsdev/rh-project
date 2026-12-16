@@ -1,6 +1,7 @@
 import { MAX_COMPANY_LOGO_BYTES } from '@rh/contracts';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Activity } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/lib/api/client';
 import {
@@ -64,10 +65,115 @@ describe('CompanyForm: cadastro', () => {
       cnpj: '11.222.333/0001-81',
     });
     expect(uploadCompanyLogo).not.toHaveBeenCalled();
-    expect(peekFlash()).toEqual({
+    expect(peekFlash('/empresas')).toMatchObject({
       tone: 'success',
       message: 'Mérya foi cadastrada.',
     });
+  });
+
+  it('depois de cadastrar, ao esconder a página, o formulário recomeça', async () => {
+    // O Next esconde a página com <Activity> e a mostra de novo com o estado.
+    vi.mocked(createCompany).mockResolvedValue(makeCompany({ name: 'Mérya' }));
+    const { rerender } = renderWithClient(
+      <Activity mode="visible">
+        <CompanyForm />
+      </Activity>,
+      { session: me },
+    );
+    await fillNew();
+    await submit();
+    await waitFor(() => expect(navigation.push).toHaveBeenCalled());
+    expect(
+      screen.getByRole('button', { name: 'Cadastrar empresa' }),
+    ).toBeDisabled();
+
+    rerender(
+      <Activity mode="hidden">
+        <CompanyForm />
+      </Activity>,
+    );
+    rerender(
+      <Activity mode="visible">
+        <CompanyForm />
+      </Activity>,
+    );
+
+    expect(
+      screen.getByRole('button', { name: 'Cadastrar empresa' }),
+    ).toBeEnabled();
+    expect(screen.getByLabelText('Nome')).toHaveValue('');
+    expect(screen.getByLabelText('CNPJ')).toHaveValue('');
+  });
+
+  it('o preview da logo ganha uma URL nova quando a página volta', async () => {
+    vi.mocked(URL.createObjectURL)
+      .mockReturnValueOnce('blob:primeira')
+      .mockReturnValueOnce('blob:segunda');
+    const { rerender } = renderWithClient(
+      <Activity mode="visible">
+        <CompanyForm />
+      </Activity>,
+      { session: me },
+    );
+    await userEvent.upload(screen.getByLabelText('Logo'), png());
+    expect(screen.getByAltText('Preview da nova logo')).toHaveAttribute(
+      'src',
+      'blob:primeira',
+    );
+
+    rerender(
+      <Activity mode="hidden">
+        <CompanyForm />
+      </Activity>,
+    );
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:primeira');
+    rerender(
+      <Activity mode="visible">
+        <CompanyForm />
+      </Activity>,
+    );
+
+    expect(screen.getByAltText('Preview da nova logo')).toHaveAttribute(
+      'src',
+      'blob:segunda',
+    );
+  });
+
+  it('saindo sem salvar, o rascunho fica', async () => {
+    const { rerender } = renderWithClient(
+      <Activity mode="visible">
+        <CompanyForm />
+      </Activity>,
+      { session: me },
+    );
+    await fillNew();
+
+    rerender(
+      <Activity mode="hidden">
+        <CompanyForm />
+      </Activity>,
+    );
+    rerender(
+      <Activity mode="visible">
+        <CompanyForm />
+      </Activity>,
+    );
+
+    expect(screen.getByLabelText('Nome')).toHaveValue('Mérya');
+  });
+
+  it('corrige um dígito no meio do CNPJ sem o cursor pular', async () => {
+    renderWithClient(<CompanyForm />, { session: me });
+    const field = screen.getByLabelText('CNPJ');
+    await userEvent.type(field, '11222333000181');
+
+    // Cursor depois de "11.2": apaga o "2" e digita "9".
+    await userEvent.type(field, '{Backspace}9', {
+      initialSelectionStart: 4,
+      initialSelectionEnd: 4,
+    });
+
+    expect(field).toHaveValue('11.922.333/0001-81');
   });
 
   it('aceita o CNPJ alfanumérico, em maiúsculas', async () => {
@@ -208,7 +314,7 @@ describe('CompanyForm: cadastro', () => {
       ),
     );
     expect(navigation.push).not.toHaveBeenCalled();
-    expect(peekFlash()).toEqual({
+    expect(peekFlash(`/empresas/${created.id}`)).toMatchObject({
       tone: 'error',
       message:
         'Mérya foi cadastrada, mas a logo não foi enviada: A logo deve ser uma imagem PNG, JPG ou WebP.',
@@ -251,7 +357,9 @@ describe('CompanyForm: edição', () => {
       name: 'Mérya RH',
       cnpj: '11.222.333/0001-81',
     });
-    expect(peekFlash()?.message).toBe('Alterações em Mérya RH salvas.');
+    expect(peekFlash('/empresas')?.message).toBe(
+      'Alterações em Mérya RH salvas.',
+    );
   });
 
   it('trocando só a logo, não regrava nome e CNPJ', async () => {
@@ -301,6 +409,31 @@ describe('CompanyForm: edição', () => {
     );
     expect(updateCompany).toHaveBeenCalledTimes(1);
     expect(uploadCompanyLogo).toHaveBeenLastCalledWith(company.id, logo);
+  });
+
+  it('depois da logo recusada, escolher outro arquivo tira o erro', async () => {
+    vi.mocked(uploadCompanyLogo).mockRejectedValueOnce(
+      new ApiError(400, 'A logo deve ser uma imagem PNG, JPG ou WebP.'),
+    );
+    renderWithClient(<CompanyForm company={company} />, { session: me });
+
+    await userEvent.upload(screen.getByLabelText('Logo'), png());
+    await submit('Salvar alterações');
+    expect(
+      await screen.findByText('A logo deve ser uma imagem PNG, JPG ou WebP.'),
+    ).toBeInTheDocument();
+
+    await userEvent.upload(
+      screen.getByLabelText('Logo'),
+      new File(['png'], 'outra.png', { type: 'image/png' }),
+    );
+
+    expect(
+      await screen.findByText('outra.png será enviada ao salvar.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText('A logo deve ser uma imagem PNG, JPG ou WebP.'),
+    ).not.toBeInTheDocument();
   });
 
   it('alteração simultânea aparece acima do formulário', async () => {

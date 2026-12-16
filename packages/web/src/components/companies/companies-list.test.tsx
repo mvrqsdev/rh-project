@@ -11,10 +11,15 @@ import { CompaniesList } from './companies-list';
 const navigation = vi.hoisted(() => ({
   replace: vi.fn(),
   searchParams: new URLSearchParams(),
+  // Muda a cada navegação nova até a página (push ou replace).
+  bfcacheId: 'nav-1',
 }));
 
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ replace: navigation.replace }),
+  useRouter: () => ({
+    replace: navigation.replace,
+    bfcacheId: navigation.bfcacheId,
+  }),
   useSearchParams: () => navigation.searchParams,
 }));
 vi.mock('@/lib/api/companies', () => ({
@@ -50,6 +55,7 @@ function row(name: string): HTMLElement {
 beforeEach(() => {
   clearFlash();
   navigation.searchParams = new URLSearchParams();
+  navigation.bfcacheId = 'nav-1';
   respondWith();
 });
 
@@ -203,10 +209,46 @@ describe('CompaniesList', () => {
   });
 
   it('mostra o aviso deixado pelo formulário', async () => {
-    setFlash('Mérya foi cadastrada.');
+    setFlash('/empresas', 'Mérya foi cadastrada.');
     renderWithClient(<CompaniesList />, { session: me });
 
     expect(await screen.findByText('Mérya foi cadastrada.')).toBeVisible();
+  });
+
+  it('a cada navegação nova, mostra o aviso novo, e não o da visita anterior', async () => {
+    setFlash('/empresas', 'Alfa foi cadastrada.');
+    const { rerender } = renderWithClient(<CompaniesList />, { session: me });
+    expect(await screen.findByText('Alfa foi cadastrada.')).toBeVisible();
+
+    // O Next mostra de novo a página guardada, numa navegação nova.
+    setFlash('/empresas', 'Bravo foi cadastrada.');
+    navigation.bfcacheId = 'nav-2';
+    rerender(<CompaniesList />);
+
+    expect(await screen.findByText('Bravo foi cadastrada.')).toBeVisible();
+    expect(screen.queryByText('Alfa foi cadastrada.')).not.toBeInTheDocument();
+  });
+
+  it('o aviso aparece uma vez', async () => {
+    setFlash('/empresas', 'Alfa foi cadastrada.');
+    const { rerender } = renderWithClient(<CompaniesList />, { session: me });
+    expect(await screen.findByText('Alfa foi cadastrada.')).toBeVisible();
+
+    navigation.bfcacheId = 'nav-2';
+    rerender(<CompaniesList />);
+
+    await screen.findByText('Mérya');
+    expect(screen.queryByText('Alfa foi cadastrada.')).not.toBeInTheDocument();
+  });
+
+  it('ignora o aviso deixado para outra página', async () => {
+    setFlash('/usuarios', 'Carla Dias foi cadastrado.');
+    renderWithClient(<CompaniesList />, { session: me });
+
+    await screen.findByText('Mérya');
+    expect(
+      screen.queryByText('Carla Dias foi cadastrado.'),
+    ).not.toBeInTheDocument();
   });
 
   it('lista vazia', async () => {

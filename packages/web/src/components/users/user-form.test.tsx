@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Activity } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/lib/api/client';
 import { listAllCompanies } from '@/lib/api/companies';
@@ -97,9 +98,42 @@ describe('UserForm', () => {
       isAdmin: true,
       companyIds: [merya.id, cdip.id],
     });
-    expect(peekFlash()?.message).toBe(
+    expect(peekFlash('/usuarios')?.message).toBe(
       'Carla Dias foi cadastrado. O link de primeiro acesso foi enviado para carla@rh.test.',
     );
+  });
+
+  it('depois de cadastrar, ao esconder a página, o formulário recomeça', async () => {
+    // O Next esconde a página com <Activity> e a mostra de novo com o estado.
+    vi.mocked(createUser).mockResolvedValue(makeUser({ name: 'Carla Dias' }));
+    const { rerender } = renderWithClient(
+      <Activity mode="visible">
+        <UserForm />
+      </Activity>,
+      { session: me },
+    );
+    await screen.findByRole('group', { name: 'Empresas vinculadas' });
+    await fillNew();
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Cadastrar e enviar acesso' }),
+    );
+    await waitFor(() => expect(navigation.push).toHaveBeenCalled());
+
+    rerender(
+      <Activity mode="hidden">
+        <UserForm />
+      </Activity>,
+    );
+    rerender(
+      <Activity mode="visible">
+        <UserForm />
+      </Activity>,
+    );
+
+    expect(
+      screen.getByRole('button', { name: 'Cadastrar e enviar acesso' }),
+    ).toBeEnabled();
+    expect(screen.getByLabelText('Nome')).toHaveValue('');
   });
 
   it('valida antes de chamar o server', async () => {
@@ -214,7 +248,9 @@ describe('UserForm', () => {
     await waitFor(() =>
       expect(navigation.push).toHaveBeenCalledWith('/usuarios'),
     );
-    expect(peekFlash()?.message).toBe('Alterações em Bruno Lima salvas.');
+    expect(peekFlash('/usuarios')?.message).toBe(
+      'Alterações em Bruno Lima salvas.',
+    );
   });
 
   it('desmarcar a empresa desativada remove o vínculo', async () => {

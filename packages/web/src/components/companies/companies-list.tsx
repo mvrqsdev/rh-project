@@ -8,7 +8,7 @@ import {
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useLayoutEffect, useState } from 'react';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { CompanyLogo } from '@/components/ui/company-logo';
@@ -19,8 +19,8 @@ import { changeCompanyStatus } from '@/lib/api/companies';
 import { formatCnpj } from '@/lib/cnpj';
 import { invalidateCompanies, useCompaniesList } from '@/lib/companies/queries';
 import { errorMessage } from '@/lib/errors';
-import { type Flash, peekFlash } from '@/lib/flash';
 import { param } from '@/lib/url-params';
+import { usePageNotice } from '@/lib/use-page-notice';
 import { CompanyStatusBadge } from './company-status';
 
 export const COMPANIES_PER_PAGE = 20;
@@ -46,8 +46,12 @@ export function CompaniesList() {
   const query = queryFromParams(searchParams);
   const queryClient = useQueryClient();
   const companies = useCompaniesList(query);
-  const [notice, setNotice] = useState<Flash | null>(peekFlash);
+  const [notice, setNotice] = usePageNotice('/empresas');
   const [target, setTarget] = useState<CompanyDTO | null>(null);
+
+  // Saindo da página com a confirmação aberta, ela não reaparece na volta
+  // (o Next guarda o estado da página escondida).
+  useLayoutEffect(() => () => setTarget(null), []);
 
   function navigate(
     changes: Partial<Record<keyof ListCompaniesQuery, string>>,

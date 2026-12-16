@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatCnpj, isValidCnpj } from './cnpj';
+import { editCnpj, formatCnpj, isValidCnpj } from './cnpj';
 
 describe('formatCnpj', () => {
   it.each([
@@ -31,6 +31,63 @@ describe('formatCnpj', () => {
     // Backspace logo depois do ponto: o campo fica com "11." e a máscara
     // devolve "11", sem prender o cursor.
     expect(formatCnpj('11.')).toBe('11');
+  });
+});
+
+describe('editCnpj', () => {
+  const full = '11.222.333/0001-81';
+
+  it('digitando no fim, o cursor acompanha a máscara', () => {
+    // "11.22" + "2" → "11.222", cursor no fim.
+    expect(editCnpj('11.22', '11.222', 6)).toEqual({
+      value: '11.222',
+      caret: 6,
+    });
+    // O separador entra antes do caractere novo.
+    expect(editCnpj('11', '112', 3)).toEqual({ value: '11.2', caret: 4 });
+  });
+
+  it('apagando um dígito no meio, o cursor fica no lugar', () => {
+    // Backspace depois de "11.2": sai o "2" da posição 3.
+    const raw = '11.22.333/0001-81';
+    expect(editCnpj(full, raw, 3, 'backward')).toEqual({
+      value: '11.223.330/0018-1',
+      caret: 2,
+    });
+  });
+
+  it('digitando no meio, o cursor fica depois do caractere novo', () => {
+    // Cursor depois de "11.", digita "9".
+    const raw = '11.9222.333/0001-81';
+    expect(editCnpj(full, raw, 4)).toEqual({
+      value: '11.922.233/3000-18',
+      caret: 4,
+    });
+  });
+
+  it('Backspace num separador apaga o dígito antes dele', () => {
+    // Cursor logo depois do primeiro ".": o navegador apaga o ponto.
+    const raw = '11222.333/0001-81';
+    expect(editCnpj(full, raw, 2, 'backward')).toEqual({
+      value: '12.223.330/0018-1',
+      caret: 1,
+    });
+  });
+
+  it('Delete num separador apaga o dígito depois dele', () => {
+    // Cursor logo antes do primeiro ".": o navegador apaga o ponto.
+    const raw = '11222.333/0001-81';
+    expect(editCnpj(full, raw, 2, 'forward')).toEqual({
+      value: '11.223.330/0018-1',
+      caret: 2,
+    });
+  });
+
+  it('colar um CNPJ com máscara deixa o cursor no fim', () => {
+    expect(editCnpj('', full, full.length)).toEqual({
+      value: full,
+      caret: full.length,
+    });
   });
 });
 

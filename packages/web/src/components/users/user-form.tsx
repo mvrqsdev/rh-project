@@ -10,7 +10,7 @@ import {
 import { useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Controller, type UseFormSetError, useForm } from 'react-hook-form';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -69,12 +69,15 @@ export function UserForm({ user }: UserFormProps) {
   const lockAdmin = isMe && user.isAdmin;
   // Entre salvar e a lista abrir, o botão continua ocupado (sem segundo envio).
   const [redirecting, setRedirecting] = useState(false);
+  // Os valores com que o formulário recomeça depois de salvar e sair.
+  const restart = useRef<UserRequest | null>(null);
 
   const {
     register,
     control,
     handleSubmit,
     setError,
+    reset,
     formState: { errors, isSubmitting },
   } = useForm<UserRequest>({
     resolver: zodResolver(userRequestSchema),
@@ -85,6 +88,21 @@ export function UserForm({ user }: UserFormProps) {
       companyIds: user?.companies.map((company) => company.id) ?? [],
     },
   });
+
+  // Com o Cache Components, o Next esconde a página ao sair e a mostra de
+  // novo com o estado antigo (<Activity>). Depois de salvar, ao esconder, o
+  // formulário recomeça: a próxima visita (ou o voltar do navegador) não abre
+  // com o botão ocupado nem com os dados do envio anterior. Saindo sem
+  // salvar, o rascunho fica.
+  useLayoutEffect(
+    () => () => {
+      if (!restart.current) return;
+      reset(restart.current);
+      restart.current = null;
+      setRedirecting(false);
+    },
+    [reset],
+  );
 
   async function onSubmit(values: UserRequest) {
     try {
@@ -98,14 +116,26 @@ export function UserForm({ user }: UserFormProps) {
         queryKey: USERS_KEY,
         refetchType: 'none',
       });
+      // O detalhe já fica com o que foi salvo: abrir a edição de novo não
+      // começa do cache anterior.
+      queryClient.setQueryData([...USERS_KEY, 'detail', saved.id], saved);
       if (isMe) {
         await queryClient.invalidateQueries({ queryKey: SESSION_QUERY_KEY });
       }
       setFlash(
+        '/usuarios',
         user
           ? `Alterações em ${saved.name} salvas.`
           : `${saved.name} foi cadastrado. O link de primeiro acesso foi enviado para ${saved.email}.`,
       );
+      restart.current = user
+        ? {
+            name: saved.name,
+            email: saved.email,
+            isAdmin: saved.isAdmin,
+            companyIds: saved.companies.map((company) => company.id),
+          }
+        : { name: '', email: '', isAdmin: false, companyIds: [] };
       router.push('/usuarios');
     } catch (error) {
       setRedirecting(false);
@@ -116,7 +146,9 @@ export function UserForm({ user }: UserFormProps) {
   return (
     <form
       noValidate
-      onSubmit={handleSubmit(onSubmit)}
+      // O handleSubmit no próprio evento: o onSubmit usa refs, que não podem
+      // ser lidas no render.
+      onSubmit={(event) => handleSubmit(onSubmit)(event)}
       className="flex max-w-xl flex-col gap-5"
     >
       {errors.root?.server && (

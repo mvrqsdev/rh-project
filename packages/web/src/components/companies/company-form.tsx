@@ -11,7 +11,7 @@ import {
 import { useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Controller, type UseFormSetError, useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { Alert } from '@/components/ui/alert';
@@ -23,10 +23,11 @@ import {
   updateCompany,
   uploadCompanyLogo,
 } from '@/lib/api/companies';
-import { formatCnpj, isValidCnpj } from '@/lib/cnpj';
+import { formatCnpj, isValidCnpj, normalizeCnpj } from '@/lib/cnpj';
 import { COMPANIES_KEY, invalidateCompanies } from '@/lib/companies/queries';
 import { errorMessage } from '@/lib/errors';
 import { setFlash } from '@/lib/flash';
+import { CnpjField } from './cnpj-field';
 import { LogoField } from './logo-field';
 
 // O schema do contrato (nome e CNPJ), mais o que o web confere antes de
@@ -53,6 +54,8 @@ export const companyFormSchema = companyRequestSchema.extend({
 });
 
 export type CompanyFormValues = z.infer<typeof companyFormSchema>;
+
+const EMPTY: CompanyFormValues = { name: '', cnpj: '', logo: null };
 
 /**
  * Leva o erro do server ao campo dele: CNPJ inválido ou já cadastrado (400 e
@@ -91,6 +94,13 @@ export function CompanyForm({ company }: CompanyFormProps) {
   const queryClient = useQueryClient();
   // Entre salvar e a próxima página abrir, o botão continua ocupado.
   const [redirecting, setRedirecting] = useState(false);
+  // Nome e CNPJ como estão no server: na edição, decide se o PUT é preciso.
+  const saved = useRef({
+    name: company?.name ?? '',
+    cnpj: company?.cnpj ?? '',
+  });
+  // Os valores com que o formulário recomeça depois de salvar e sair.
+  const restart = useRef<CompanyFormValues | null>(null);
 
   const {
     register,
@@ -98,7 +108,7 @@ export function CompanyForm({ company }: CompanyFormProps) {
     handleSubmit,
     setError,
     reset,
-    formState: { errors, isSubmitting, dirtyFields },
+    formState: { errors, isSubmitting },
   } = useForm<CompanyFormValues>({
     resolver: zodResolver(companyFormSchema),
     defaultValues: {
@@ -108,40 +118,80 @@ export function CompanyForm({ company }: CompanyFormProps) {
     },
   });
 
+  // Com o Cache Components, o Next esconde a página ao sair e a mostra de
+  // novo com o estado antigo (<Activity>). Depois de salvar, ao esconder, o
+  // formulário recomeça: a próxima visita (ou o voltar do navegador) não abre
+  // com o botão ocupado nem com os dados do envio anterior. Saindo sem
+  // salvar, o rascunho fica.
+  useLayoutEffect(
+    () => () => {
+      if (!restart.current) return;
+      reset(restart.current);
+      restart.current = null;
+      setRedirecting(false);
+    },
+    [reset],
+  );
+
+  function leave(
+    to: string,
+    values: CompanyFormValues,
+    navigate: 'push' | 'replace',
+  ) {
+    restart.current = values;
+    router[navigate](to);
+  }
+
   async function onSubmit({ name, cnpj, logo }: CompanyFormValues) {
     // 1. Nome e CNPJ. Na edição, só se mudaram: trocar só a logo não regrava.
-    let saved = company;
+    const changed =
+      !company ||
+      name !== saved.current.name ||
+      normalizeCnpj(cnpj) !== saved.current.cnpj;
+    let current = company;
     try {
       if (!company) {
-        saved = await createCompany({ name, cnpj });
-      } else if (dirtyFields.name || dirtyFields.cnpj) {
-        saved = await updateCompany(company.id, { name, cnpj });
+        current = await createCompany({ name, cnpj });
+      } else if (changed) {
+        current = await updateCompany(company.id, { name, cnpj });
       }
     } catch (error) {
       applyCompanyError(error, setError);
       return;
     }
-    if (!saved) return;
+    if (!current) return;
+    saved.current = { name: current.name, cnpj: current.cnpj };
 
     // 2. A logo, numa segunda chamada: a empresa precisa existir antes.
     let logoError: unknown = null;
     if (logo) {
       try {
-        saved = await uploadCompanyLogo(saved.id, logo);
+        current = await uploadCompanyLogo(current.id, logo);
       } catch (error) {
         logoError = error;
       }
     }
 
+    // O detalhe já fica com o que foi salvo: abrir a edição de novo não
+    // começa do cache anterior.
+    queryClient.setQueryData([...COMPANIES_KEY, 'detail', current.id], current);
+    await invalidateCompanies(queryClient, { refetchType: 'none' });
+
     if (logoError === null) {
       setRedirecting(true);
-      await invalidateCompanies(queryClient, { refetchType: 'none' });
       setFlash(
+        '/empresas',
         company
-          ? `Alterações em ${saved.name} salvas.`
-          : `${saved.name} foi cadastrada.`,
+          ? `Alterações em ${current.name} salvas.`
+          : `${current.name} foi cadastrada.`,
       );
-      router.push('/empresas');
+      leave(
+        '/empresas',
+        company
+          ? { name: current.name, cnpj: formatCnpj(current.cnpj), logo: null }
+          : EMPTY,
+        'push',
+      );
       return;
     }
 
@@ -151,27 +201,22 @@ export function CompanyForm({ company }: CompanyFormProps) {
       // Cadastrar de novo daria CNPJ repetido: segue para a edição, onde dá
       // para tentar a logo outra vez.
       setRedirecting(true);
-      await invalidateCompanies(queryClient, { refetchType: 'none' });
       setFlash(
-        `${saved.name} foi cadastrada, mas a logo não foi enviada: ${message}`,
+        `/empresas/${current.id}`,
+        `${current.name} foi cadastrada, mas a logo não foi enviada: ${message}`,
         'error',
       );
-      router.replace(`/empresas/${saved.id}`);
+      leave(`/empresas/${current.id}`, EMPTY, 'replace');
       return;
     }
-    // Na edição, o que foi salvo vira o novo ponto de partida, e a logo
-    // continua escolhida para tentar de novo.
-    const otherChangesSaved = Boolean(dirtyFields.name || dirtyFields.cnpj);
-    queryClient.setQueryData([...COMPANIES_KEY, 'detail', saved.id], saved);
-    await invalidateCompanies(queryClient, { refetchType: 'none' });
-    reset({ name: saved.name, cnpj: formatCnpj(saved.cnpj), logo });
+    // Na edição, fica na página com a logo escolhida, para tentar de novo.
     // Logo recusada pelo server (tipo, tamanho): o erro é do campo.
     const rejected =
       logoError instanceof ApiError &&
       logoError.status === 400 &&
       /logo/i.test(message);
     if (rejected) setError('logo', { message });
-    if (otherChangesSaved) {
+    if (changed) {
       setError('root.server', {
         message: rejected
           ? 'O nome e o CNPJ foram salvos, mas a logo não foi enviada.'
@@ -187,7 +232,9 @@ export function CompanyForm({ company }: CompanyFormProps) {
   return (
     <form
       noValidate
-      onSubmit={handleSubmit(onSubmit)}
+      // O handleSubmit no próprio evento: o onSubmit usa refs, que não podem
+      // ser lidas no render.
+      onSubmit={(event) => handleSubmit(onSubmit)(event)}
       className="flex max-w-xl flex-col gap-5"
     >
       {errors.root?.server && (
@@ -203,18 +250,13 @@ export function CompanyForm({ company }: CompanyFormProps) {
         control={control}
         name="cnpj"
         render={({ field }) => (
-          <TextField
-            label="CNPJ"
-            autoComplete="off"
-            inputMode="text"
-            placeholder="00.000.000/0000-00"
-            hint="Numérico ou alfanumérico, com ou sem pontuação."
-            error={errors.cnpj?.message}
+          <CnpjField
             name={field.name}
             ref={field.ref}
             value={field.value}
+            onChange={field.onChange}
             onBlur={field.onBlur}
-            onChange={(event) => field.onChange(formatCnpj(event.target.value))}
+            error={errors.cnpj?.message}
           />
         )}
       />

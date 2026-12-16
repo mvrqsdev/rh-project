@@ -1,7 +1,7 @@
 'use client';
 
 import { COMPANY_LOGO_CONTENT_TYPES } from '@rh/contracts';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef } from 'react';
 import { Button } from '@/components/ui/button';
 
 const ACCEPT = COMPANY_LOGO_CONTENT_TYPES.join(',');
@@ -32,35 +32,27 @@ export function LogoField({
   const inputId = useId();
   const messageId = `${inputId}-message`;
   const input = useRef<HTMLInputElement>(null);
-  // A URL local do preview, criada na escolha e liberada na troca e ao sair.
-  const [preview, setPreview] = useState<{ file: File; url: string } | null>(
-    null,
-  );
-  const previewUrl = useRef<string | null>(null);
 
-  useEffect(
-    () => () => {
-      if (previewUrl.current) URL.revokeObjectURL(previewUrl.current);
+  // A URL local do preview nasce com a <img> e é liberada quando ela sai: na
+  // troca de arquivo, ao sair da página e quando o Next a esconde
+  // (<Activity>). Quando a página volta, o ref roda de novo e cria outra.
+  const preview = useCallback(
+    (img: HTMLImageElement | null) => {
+      if (!img || !value) return;
+      const url = URL.createObjectURL(value);
+      img.src = url;
+      return () => URL.revokeObjectURL(url);
     },
-    [],
+    [value],
   );
 
-  function pick(file: File | null) {
-    if (previewUrl.current) URL.revokeObjectURL(previewUrl.current);
-    previewUrl.current = null;
-    setPreview(null);
-    if (file && isImage(file)) {
-      const url = URL.createObjectURL(file);
-      previewUrl.current = url;
-      setPreview({ file, url });
-    }
-    if (!file && input.current) input.current.value = '';
-    onChange(file);
-  }
+  // O formulário zerou a logo (ex.: depois de salvar): o campo de arquivo
+  // também esquece o arquivo escolhido.
+  useEffect(() => {
+    if (!value && input.current) input.current.value = '';
+  }, [value]);
 
-  // O preview vale enquanto o arquivo dele é o escolhido no formulário.
-  const shown =
-    value && preview?.file === value ? preview.url : value ? null : currentUrl;
+  const pick = (file: File | null) => onChange(file);
 
   return (
     <div className="flex flex-col gap-2">
@@ -69,13 +61,20 @@ export function LogoField({
       </label>
       <div className="flex items-center gap-4">
         <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-md border border-zinc-200 bg-zinc-50">
-          {shown ? (
-            // URL local (blob:) ou assinada do storage: o otimizador de
-            // imagens do Next não ajuda aqui.
+          {/* URL local (blob:) ou assinada do storage: o otimizador de
+              imagens do Next não ajuda aqui. */}
+          {value && isImage(value) ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
-              src={shown}
-              alt={value ? 'Preview da nova logo' : 'Logo atual'}
+              ref={preview}
+              alt="Preview da nova logo"
+              className="size-full object-contain"
+            />
+          ) : !value && currentUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={currentUrl}
+              alt="Logo atual"
               className="size-full object-contain"
             />
           ) : (
