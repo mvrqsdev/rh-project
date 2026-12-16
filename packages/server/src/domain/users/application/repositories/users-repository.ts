@@ -37,4 +37,11 @@ export abstract class UsersRepository {
   abstract findMany(params: FindManyUsersParams): Promise<Paginated<User>>;
   abstract create(user: User): Promise<void>;
   abstract save(user: User): Promise<void>;
+  /**
+   * Grava só a última empresa usada (`user.lastCompanyId`): sem conferir
+   * a versão e sem mudar o `updatedAt`. É uma preferência, e trocar de
+   * empresa não pode dar conflito com a edição de um admin. O `save` não
+   * a grava, para a edição de um admin não desfazer a troca.
+   */
+  abstract saveLastCompany(user: User): Promise<void>;
 }

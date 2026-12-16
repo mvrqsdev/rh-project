@@ -15,7 +15,8 @@ export const USER_INCLUDE = {
 
 // Converte entre a entidade de domínio e o modelo do Prisma. Os vínculos com
 // empresas não entram no `toPrisma`: o repositório grava só a diferença da
-// `UserCompanyList`.
+// `UserCompanyList`. A última empresa usada também não: ela tem gravação
+// própria (`saveLastCompany`), e o `save` de uma edição não pode desfazê-la.
 export class PrismaUserMapper {
   static toDomain(raw: PrismaUserWithCompanies): User {
     return User.create(
@@ -35,6 +36,9 @@ export class PrismaUserMapper {
         companies: new UserCompanyList(
           raw.companies.map((link) => new UniqueEntityID(link.companyId)),
         ),
+        lastCompanyId: raw.lastCompanyId
+          ? new UniqueEntityID(raw.lastCompanyId)
+          : null,
         createdAt: raw.createdAt,
         updatedAt: raw.updatedAt,
       },

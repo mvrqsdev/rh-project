@@ -103,6 +103,17 @@ export class InMemoryUsersRepository implements UsersRepository {
     return Promise.resolve();
   }
 
+  saveLastCompany(user: User): Promise<void> {
+    const stored = this.items.find((item) => item.id.equals(user.id));
+    if (!stored) {
+      return Promise.reject(
+        new Error(`Usuário ${user.id.toString()} não existe.`),
+      );
+    }
+    if (user.lastCompanyId) stored.rememberCompany(user.lastCompanyId);
+    return Promise.resolve();
+  }
+
   private emailTakenByAnother(user: User): boolean {
     return this.items.some(
       (item) => !item.id.equals(user.id) && item.email === user.email,
