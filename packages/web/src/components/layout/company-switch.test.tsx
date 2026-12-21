@@ -92,7 +92,7 @@ describe('CompanySwitch', () => {
   it('empresa que saiu da lista: avisa e mostra a lista atualizada, sem tela de erro', async () => {
     vi.mocked(getMyCompanies)
       .mockResolvedValueOnce(companies(acme.id))
-      .mockResolvedValueOnce(companies(acme.id, [acme]));
+      .mockResolvedValue(companies(acme.id, [acme]));
     vi.mocked(switchActiveCompany).mockRejectedValue(
       new ApiError(
         403,
@@ -116,6 +116,11 @@ describe('CompanySwitch', () => {
       ).not.toBeInTheDocument(),
     );
     expect(screen.getByText('Acme Indústria')).toBeInTheDocument();
+    // O foco vai para o aviso (o item clicado saiu da lista), que fecha.
+    const dismiss = screen.getByRole('button', { name: 'Fechar aviso' });
+    expect(dismiss).toHaveFocus();
+    await userEvent.click(dismiss);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('fecha a lista com Esc (voltando o foco) e clicando fora', async () => {
@@ -138,6 +143,44 @@ describe('CompanySwitch', () => {
     await userEvent.click(toggle);
     await userEvent.click(screen.getByText('fora'));
     expect(screen.queryByRole('list')).not.toBeInTheDocument();
+  });
+
+  it('saindo com Tab, a lista fecha', async () => {
+    vi.mocked(getMyCompanies).mockResolvedValue(companies(acme.id));
+    renderWithClient(
+      <>
+        <CompanySwitch />
+        <button type="button">Depois</button>
+      </>,
+    );
+    await userEvent.click(
+      await screen.findByRole('button', { name: /trocar de empresa/ }),
+    );
+
+    await userEvent.tab(); // Acme
+    await userEvent.tab(); // Mérya
+    expect(screen.getByRole('list')).toBeInTheDocument();
+    await userEvent.tab(); // Depois
+
+    expect(screen.getByRole('button', { name: 'Depois' })).toHaveFocus();
+    expect(screen.queryByRole('list')).not.toBeInTheDocument();
+  });
+
+  it('durante a troca, os itens não trocam de novo e o foco fica na lista', async () => {
+    vi.mocked(getMyCompanies).mockResolvedValue(companies(acme.id));
+    vi.mocked(switchActiveCompany).mockReturnValue(new Promise(() => {}));
+    renderWithClient(<CompanySwitch />);
+    await userEvent.click(
+      await screen.findByRole('button', { name: /trocar de empresa/ }),
+    );
+
+    const option = screen.getByRole('button', { name: 'Mérya' });
+    await userEvent.click(option);
+    await userEvent.click(option);
+
+    expect(option).toHaveAttribute('aria-disabled', 'true');
+    expect(option).toHaveFocus();
+    expect(switchActiveCompany).toHaveBeenCalledTimes(1);
   });
 
   it('com uma empresa só, mostra o nome sem a lista', async () => {

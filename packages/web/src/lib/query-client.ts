@@ -1,14 +1,8 @@
 import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query';
 import { refreshOnActiveCompanyError } from './active-company';
-import { ApiError } from './api/client';
+import { shouldRetry } from './retry';
 
-/** Tenta de novo só falhas de rede e do server (até 2 vezes); 4xx não muda repetindo. */
-export function shouldRetry(failureCount: number, error: unknown): boolean {
-  if (error instanceof ApiError && error.status >= 400 && error.status < 500) {
-    return false;
-  }
-  return failureCount < 2;
-}
+export { shouldRetry };
 
 export function makeQueryClient(): QueryClient {
   // Qualquer consulta ou envio recusado porque a empresa da tela não vale

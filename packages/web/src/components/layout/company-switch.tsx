@@ -2,6 +2,7 @@
 
 import type { MyCompany } from '@rh/contracts';
 import {
+  type FocusEvent,
   type KeyboardEvent,
   type ReactNode,
   useEffect,
@@ -12,11 +13,7 @@ import {
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { CompanyLogo } from '@/components/ui/company-logo';
-import {
-  useFollowActiveCompany,
-  useMyCompanies,
-  useSwitchCompany,
-} from '@/lib/active-company';
+import { useMyCompanies, useSwitchCompany } from '@/lib/active-company';
 import { errorMessage } from '@/lib/errors';
 
 export interface CompanySwitchProps {
@@ -27,15 +24,16 @@ export interface CompanySwitchProps {
 /**
  * O seletor de empresas no topo da sidebar: a empresa ativa e, com mais de
  * uma, a lista para trocar. Sem empresa disponível, não aparece (o início
- * avisa o RH para procurar a TI).
+ * avisa o RH para procurar a TI). O que acontece com a tela ao trocar fica
+ * no `useFollowActiveCompany`, na AppShell.
  */
 export function CompanySwitch({ onSwitch }: CompanySwitchProps) {
   const myCompanies = useMyCompanies();
-  useFollowActiveCompany();
   const switchCompany = useSwitchCompany();
   const [open, setOpen] = useState(false);
   const container = useRef<HTMLDivElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
+  const dismissError = useRef<HTMLButtonElement>(null);
   const captionId = useId();
   const listId = useId();
 
@@ -48,6 +46,12 @@ export function CompanySwitch({ onSwitch }: CompanySwitchProps) {
     document.addEventListener('pointerdown', onPointerDown);
     return () => document.removeEventListener('pointerdown', onPointerDown);
   }, [open]);
+
+  // Um erro na troca leva o foco ao aviso: o item clicado pode ter saído da
+  // lista (403), e o leitor de tela lê o aviso.
+  useEffect(() => {
+    if (switchCompany.isError) dismissError.current?.focus();
+  }, [switchCompany.isError]);
 
   const { data } = myCompanies;
   if (!data) {
@@ -71,10 +75,22 @@ export function CompanySwitch({ onSwitch }: CompanySwitchProps) {
   );
   if (!active) return null;
 
-  // Um erro da troca fica visível também quando a lista encolhe para uma
-  // empresa só (a empresa escolhida saiu da lista: 403).
+  // O erro da troca aparece também quando a lista encolhe para uma empresa
+  // só (a escolhida saiu da lista: 403), até o usuário fechar o aviso.
   const switchError = switchCompany.isError && (
-    <Alert tone="error">{errorMessage(switchCompany.error)}</Alert>
+    <div className="flex flex-col gap-2">
+      <Alert tone="error">{errorMessage(switchCompany.error)}</Alert>
+      <Button
+        ref={dismissError}
+        variant="ghost"
+        onClick={() => {
+          switchCompany.reset();
+          toggle.current?.focus();
+        }}
+      >
+        Fechar aviso
+      </Button>
+    </div>
   );
 
   if (data.companies.length === 1) {
@@ -94,6 +110,7 @@ export function CompanySwitch({ onSwitch }: CompanySwitchProps) {
   }
 
   async function choose(companyId: string) {
+    if (switchCompany.isPending) return;
     if (companyId === active?.id) {
       close();
       return;
@@ -103,7 +120,8 @@ export function CompanySwitch({ onSwitch }: CompanySwitchProps) {
       close();
       onSwitch?.();
     } catch {
-      // O erro aparece abaixo da lista; num 403, a lista já foi buscada de novo.
+      // O aviso aparece abaixo e recebe o foco; a lista já foi buscada de novo.
+      setOpen(false);
     }
   }
 
@@ -114,14 +132,27 @@ export function CompanySwitch({ onSwitch }: CompanySwitchProps) {
     }
   }
 
+  // Saindo com Tab, a lista fecha: aberta, ela cobriria o menu logo abaixo.
+  function onBlur(event: FocusEvent) {
+    const next = event.relatedTarget;
+    if (next instanceof Node && container.current?.contains(next)) return;
+    if (next === null) return; // clique fora: o pointerdown já cuida
+    setOpen(false);
+  }
+
   return (
     <Section captionId={captionId}>
-      <div ref={container} className="relative" onKeyDown={onKeyDown}>
+      <div
+        ref={container}
+        className="relative"
+        onKeyDown={onKeyDown}
+        onBlur={onBlur}
+      >
         <button
           ref={toggle}
           type="button"
           aria-expanded={open}
-          aria-controls={listId}
+          aria-controls={open ? listId : undefined}
           onClick={() => {
             switchCompany.reset();
             setOpen((value) => !value);
@@ -148,12 +179,14 @@ export function CompanySwitch({ onSwitch }: CompanySwitchProps) {
                 switchCompany.variables === company.id;
               return (
                 <li key={company.id}>
+                  {/* aria-disabled, não disabled: desabilitar o botão com o
+                      foco jogaria o foco para fora da lista. */}
                   <button
                     type="button"
                     aria-current={current || undefined}
-                    disabled={switchCompany.isPending}
+                    aria-disabled={switchCompany.isPending || undefined}
                     onClick={() => choose(company.id)}
-                    className={`flex w-full items-center justify-between gap-2 rounded px-2 py-2 text-left disabled:cursor-not-allowed ${
+                    className={`flex w-full items-center justify-between gap-2 rounded px-2 py-2 text-left aria-disabled:cursor-not-allowed ${
                       current ? 'bg-brand-50' : 'hover:bg-zinc-100'
                     }`}
                   >

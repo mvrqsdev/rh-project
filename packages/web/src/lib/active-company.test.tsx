@@ -1,12 +1,6 @@
 import type { MyCompaniesResponse } from '@rh/contracts';
-import { QueryClientProvider } from '@tanstack/react-query';
-import {
-  act,
-  render,
-  renderHook,
-  screen,
-  waitFor,
-} from '@testing-library/react';
+import { QueryClientProvider, useMutation } from '@tanstack/react-query';
+import { act, renderHook, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithClient, uuid } from '@/test/utils';
@@ -17,9 +11,11 @@ import {
   MY_COMPANIES_KEY,
   useCompanyQuery,
   useFollowActiveCompany,
+  useMyCompanies,
+  useSwitchCompany,
 } from './active-company';
 import { ApiError } from './api/client';
-import { getMyCompanies } from './api/me';
+import { getMyCompanies, switchActiveCompany } from './api/me';
 import { makeQueryClient } from './query-client';
 
 const router = vi.hoisted(() => ({ replace: vi.fn() }));
@@ -51,6 +47,10 @@ describe('listPathAfterCompanyChange', () => {
       '/colaboradores',
     );
     expect(listPathAfterCompanyChange('/colaboradores/123/editar')).toBe(
+      '/colaboradores',
+    );
+    // O rascunho de um cadastro era para a empresa anterior.
+    expect(listPathAfterCompanyChange('/colaboradores/novo')).toBe(
       '/colaboradores',
     );
   });
@@ -87,12 +87,17 @@ function Employees({
   const query = useCompanyQuery(['employees'], ({ companyId }) =>
     fetchEmployees(companyId),
   );
-  if (query.isError && !isActiveCompanyError(query.error)) {
-    return <p role="alert">erro</p>;
-  }
+  if (query.isError) return <p role="alert">{query.error.message}</p>;
   if (!query.data) return <p>carregando</p>;
   return <p>{query.data.join(', ')}</p>;
 }
+
+const unavailable = () =>
+  new ApiError(
+    403,
+    'A empresa selecionada foi desativada.',
+    'ACTIVE_COMPANY_UNAVAILABLE',
+  );
 
 describe('useCompanyQuery', () => {
   it('busca na empresa ativa e, trocando de empresa, busca na nova', async () => {
@@ -112,7 +117,7 @@ describe('useCompanyQuery', () => {
     expect(fetchEmployees.mock.calls).toEqual([[merya.id], [acme.id]]);
   });
 
-  it('sem empresa disponível, não busca', async () => {
+  it('sem empresa disponível, não busca (o CompanyScope mostra o aviso)', async () => {
     vi.mocked(getMyCompanies).mockResolvedValue({
       companies: [],
       activeCompanyId: null,
@@ -121,7 +126,6 @@ describe('useCompanyQuery', () => {
     renderWithClient(<Employees fetchEmployees={fetchEmployees} />);
 
     await waitFor(() => expect(getMyCompanies).toHaveBeenCalled());
-    expect(screen.getByText('carregando')).toBeInTheDocument();
     expect(fetchEmployees).not.toHaveBeenCalled();
   });
 
@@ -129,28 +133,158 @@ describe('useCompanyQuery', () => {
     // O server já resolve a próxima empresa no GET /me/companies.
     vi.mocked(getMyCompanies)
       .mockResolvedValueOnce(companies(merya.id))
-      .mockResolvedValueOnce(companies(acme.id));
+      .mockResolvedValue(companies(acme.id));
     const fetchEmployees = vi.fn(async (companyId: string) => {
-      if (companyId === merya.id) {
-        throw new ApiError(
-          403,
-          'A empresa selecionada foi desativada.',
-          'ACTIVE_COMPANY_UNAVAILABLE',
-        );
-      }
+      if (companyId === merya.id) throw unavailable();
       return ['Carla'];
     });
-    // O QueryClient do app, que trata o erro de empresa.
-    const client = makeQueryClient();
-    render(<Employees fetchEmployees={fetchEmployees} />, {
-      wrapper: ({ children }) => (
-        <QueryClientProvider client={client}>{children}</QueryClientProvider>
-      ),
-    });
+    renderWithClient(<Employees fetchEmployees={fetchEmployees} />);
 
     expect(await screen.findByText('Carla')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('erro de empresa que continua na mesma empresa: tenta de novo e carrega', async () => {
+    // Ex.: a outra aba trocou e destrocou; o GET devolve a mesma empresa.
+    vi.mocked(getMyCompanies).mockResolvedValue(companies(merya.id));
+    const fetchEmployees = vi
+      .fn<(companyId: string) => Promise<string[]>>()
+      .mockRejectedValueOnce(
+        new ApiError(409, 'A empresa mudou.', 'ACTIVE_COMPANY_CHANGED'),
+      )
+      .mockResolvedValue(['Bruno']);
+    renderWithClient(<Employees fetchEmployees={fetchEmployees} />);
+
+    expect(await screen.findByText('Bruno')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(getMyCompanies).toHaveBeenCalledTimes(2);
+  });
+
+  it('recusada de novo depois de buscar a empresa: mostra o erro, sem repetir para sempre', async () => {
+    vi.mocked(getMyCompanies).mockResolvedValue(companies(merya.id));
+    const fetchEmployees = vi.fn(async () => {
+      throw unavailable();
+    });
+    renderWithClient(<Employees fetchEmployees={fetchEmployees} />);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'A empresa selecionada foi desativada.',
+    );
+    expect(fetchEmployees).toHaveBeenCalledTimes(2);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(fetchEmployees).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('QueryClient do app', () => {
+  function setup() {
+    const client = makeQueryClient();
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    return { client, wrapper };
+  }
+
+  it('um envio recusado com 409 de empresa busca a empresa ativa de novo', async () => {
+    vi.mocked(getMyCompanies).mockResolvedValue(companies(merya.id));
+    const { wrapper } = setup();
+    const { result } = renderHook(
+      () => ({
+        companies: useMyCompanies(),
+        save: useMutation({
+          mutationFn: async () => {
+            throw new ApiError(409, 'x', 'ACTIVE_COMPANY_CHANGED');
+          },
+        }),
+      }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.companies.data).toBeDefined());
+
+    act(() => result.current.save.mutate());
+
+    await waitFor(() => expect(getMyCompanies).toHaveBeenCalledTimes(2));
+  });
+
+  it('um 403 sem o code de empresa não busca a empresa de novo', async () => {
+    vi.mocked(getMyCompanies).mockResolvedValue(companies(merya.id));
+    const { wrapper } = setup();
+    const { result } = renderHook(
+      () => ({
+        companies: useMyCompanies(),
+        save: useMutation({
+          mutationFn: async () => {
+            throw new ApiError(403, 'Só para administradores.');
+          },
+        }),
+      }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.companies.data).toBeDefined());
+
+    act(() => result.current.save.mutate());
+
+    await waitFor(() => expect(result.current.save.isError).toBe(true));
+    expect(getMyCompanies).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('useSwitchCompany', () => {
+  it('uma busca da lista que saiu antes da troca não desfaz a troca', async () => {
+    let finishStaleFetch: (value: MyCompaniesResponse) => void = () => {};
+    vi.mocked(getMyCompanies)
+      .mockResolvedValueOnce(companies(merya.id))
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishStaleFetch = resolve;
+          }),
+      );
+    vi.mocked(switchActiveCompany).mockResolvedValue(companies(acme.id));
+    const client = makeQueryClient();
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    const { result } = renderHook(
+      () => ({ companies: useMyCompanies(), switchTo: useSwitchCompany() }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.companies.data).toBeDefined());
+
+    // Ex.: voltou para a aba; a busca sai com o cookie ainda na Mérya.
+    void client.refetchQueries({ queryKey: MY_COMPANIES_KEY });
+    await act(() => result.current.switchTo.mutateAsync(acme.id));
+    finishStaleFetch(companies(merya.id));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(client.getQueryData(MY_COMPANIES_KEY)).toEqual(companies(acme.id));
+  });
+
+  it('num erro qualquer, busca a lista de novo (a troca pode ter sido feita)', async () => {
+    vi.mocked(getMyCompanies)
+      .mockResolvedValueOnce(companies(merya.id))
+      .mockResolvedValue(companies(acme.id));
+    vi.mocked(switchActiveCompany).mockRejectedValue(
+      new ApiError(0, 'Sem conexão.'),
+    );
+    const client = makeQueryClient();
+    const { result } = renderHook(
+      () => ({ companies: useMyCompanies(), switchTo: useSwitchCompany() }),
+      {
+        wrapper: ({ children }) => (
+          <QueryClientProvider client={client}>{children}</QueryClientProvider>
+        ),
+      },
+    );
+    await waitFor(() => expect(result.current.companies.data).toBeDefined());
+
+    await act(() =>
+      result.current.switchTo.mutateAsync(acme.id).catch(() => {}),
+    );
+
+    await waitFor(() =>
+      expect(result.current.companies.data?.activeCompanyId).toBe(acme.id),
+    );
   });
 });
 

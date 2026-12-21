@@ -16,6 +16,7 @@ import { useEffect, useRef } from 'react';
 import { ApiError } from './api/client';
 import { getMyCompanies, switchActiveCompany } from './api/me';
 import { SESSION_QUERY_KEY } from './auth/session';
+import { retryDelay, shouldRetry } from './retry';
 
 // A empresa ativa do usuário logado (#25). O server guarda a escolha num
 // cookie e confere a cada requisição do RH; aqui fica o que a tela mostra.
@@ -46,8 +47,11 @@ export function useMyCompanies() {
   return useQuery({
     queryKey: MY_COMPANIES_KEY,
     queryFn: ({ signal }) => getMyCompanies(signal),
-    // O padrão (30s, e de novo ao voltar para a aba) também acompanha a troca
-    // feita em outra aba, e renova bem antes a URL da logo (vale 1h).
+    // Fica fresca por 30s (o padrão): voltando para a aba depois disso, busca
+    // de novo e acompanha a troca feita em outra aba. Antes disso, quem
+    // corrige é o 409 das rotas do RH.
+    // A URL da logo vale 1h: renova antes, mesmo com a aba sempre em foco.
+    refetchInterval: 20 * 60_000,
   });
 }
 
@@ -60,19 +64,52 @@ export function useActiveCompanyId(): string | null | undefined {
 }
 
 /**
+ * Busca de novo a empresa ativa. Junta-se a uma busca que já esteja em
+ * andamento, em vez de começar outra para cada erro.
+ */
+function refreshMyCompanies(queryClient: QueryClient): Promise<void> {
+  return queryClient.invalidateQueries(
+    { queryKey: MY_COMPANIES_KEY },
+    { cancelRefetch: false },
+  );
+}
+
+/**
  * Uma consulta do RH na empresa ativa. O `queryFn` recebe a empresa para
- * mandar no `apiFetch` (`activeCompanyId`). Sem empresa, não busca.
+ * mandar no `apiFetch` (`activeCompanyId`). Sem empresa, não busca: a página
+ * fica dentro do `CompanyScope`, que mostra o aviso.
+ *
+ * Num erro de empresa (403/409), busca de novo a empresa ativa e tenta mais
+ * uma vez, sem mostrar o erro nesse meio-tempo. Se a empresa mudou, a chave
+ * muda e a tela recarrega na nova; se é a mesma (o cookie foi corrigido), a
+ * nova tentativa já funciona. Se falhar de novo, a tela mostra o erro.
  */
 export function useCompanyQuery<T>(
   queryKey: readonly unknown[],
   queryFn: (context: { companyId: string; signal: AbortSignal }) => Promise<T>,
 ) {
+  const queryClient = useQueryClient();
   const companyId = useActiveCompanyId() ?? null;
   return useQuery({
     queryKey: companyKey(companyId ?? 'none', ...queryKey),
     queryFn: companyId
-      ? ({ signal }) => queryFn({ companyId, signal })
+      ? async ({ signal }) => {
+          try {
+            return await queryFn({ companyId, signal });
+          } catch (error) {
+            if (isActiveCompanyError(error)) {
+              await refreshMyCompanies(queryClient);
+            }
+            throw error;
+          }
+        }
       : skipToken,
+    retry: (failureCount, error) =>
+      isActiveCompanyError(error)
+        ? failureCount < 1
+        : shouldRetry(failureCount, error),
+    retryDelay: (failureCount, error) =>
+      isActiveCompanyError(error) ? 0 : retryDelay(failureCount),
   });
 }
 
@@ -89,31 +126,35 @@ export function isActiveCompanyError(error: unknown): boolean {
 }
 
 /**
- * Para o `QueryClient`: num erro de empresa, busca de novo as empresas. O
- * server responde com a empresa que vale agora, a chave das consultas do RH
- * muda e a tela recarrega nela, sem tela de erro.
+ * Para o `QueryClient`: num erro de empresa de qualquer consulta ou envio,
+ * busca de novo as empresas. O server responde com a empresa que vale agora,
+ * e a tela recarrega nela. Um envio recusado mostra o erro (nada foi gravado).
  */
 export function refreshOnActiveCompanyError(
   queryClient: QueryClient,
   error: unknown,
 ): void {
   if (!isActiveCompanyError(error)) return;
-  void queryClient.invalidateQueries({ queryKey: MY_COMPANIES_KEY });
+  void refreshMyCompanies(queryClient);
 }
 
-/** Troca a empresa ativa. Um 403 (empresa que saiu da lista) busca a lista de novo. */
+/**
+ * Troca a empresa ativa. Em qualquer erro, busca a lista de novo: num 403 a
+ * empresa saiu da lista; sem resposta, a troca pode ter sido feita.
+ */
 export function useSwitchCompany() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (companyId: string) => switchActiveCompany(companyId),
-    onSuccess: (data) => {
+    // Uma busca da lista que saiu antes da troca chegaria com a empresa
+    // anterior e desfaria a troca na tela: cancela.
+    onMutate: () => queryClient.cancelQueries({ queryKey: MY_COMPANIES_KEY }),
+    onSuccess: async (data) => {
+      await queryClient.cancelQueries({ queryKey: MY_COMPANIES_KEY });
       queryClient.setQueryData(MY_COMPANIES_KEY, data);
     },
-    onError: async (error) => {
-      if (error instanceof ApiError && error.status === 403) {
-        await queryClient.invalidateQueries({ queryKey: MY_COMPANIES_KEY });
-      }
-    },
+    onError: () =>
+      queryClient.invalidateQueries({ queryKey: MY_COMPANIES_KEY }),
   });
 }
 
@@ -123,7 +164,9 @@ const NOT_COMPANY_SCOPED = ['/empresas', '/usuarios'];
 /**
  * Para onde ir quando a empresa ativa muda: numa página de um registro do RH
  * (`/colaboradores/123`), a listagem da seção (`/colaboradores`), porque o
- * registro é da empresa anterior. Nas demais páginas, fica (`null`).
+ * registro é da empresa anterior. Vale também para um cadastro em andamento
+ * (`/colaboradores/novo`): o rascunho era para a empresa anterior. Nas
+ * demais páginas, fica (`null`).
  */
 export function listPathAfterCompanyChange(pathname: string): string | null {
   const [section, ...rest] = pathname.split('/').filter(Boolean);

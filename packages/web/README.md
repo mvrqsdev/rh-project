@@ -49,16 +49,20 @@ O cliente fica em `src/lib/api/client.ts` (`apiFetch`):
 O usuário do RH trabalha numa empresa por vez (#25). Quem guarda a escolha é o server, num cookie httpOnly; veja [Empresa ativa e escopo por empresa](../server/README.md#empresa-ativa-e-escopo-por-empresa) no README do server. No web, tudo fica em `src/lib/active-company.ts`.
 
 - **Seletor (`CompanySwitch`, no topo da sidebar):** logo e nome da empresa ativa e, com mais de uma, a lista para trocar (`PUT /me/active-company`). Com uma empresa só, mostra o nome, sem lista. Sem empresa disponível, não aparece; o início avisa o RH para procurar a TI.
-- **Empresas do seletor:** `useMyCompanies()` (`GET /me/companies`), sob a chave da sessão (`['session', 'companies']`). Invalidar a sessão (ao mudar uma empresa ou os próprios vínculos) busca de novo, e o logout limpa. Volta a buscar ao voltar para a aba, e assim acompanha a troca feita em outra aba.
-- **Trocou de empresa** (aqui, em outra aba ou porque a ativa saiu da lista): o cache das outras empresas é apagado e, numa página de um registro do RH (`/colaboradores/123`), a tela volta para a listagem da seção. As páginas da administração (`/empresas`, `/usuarios`) não mudam.
+- **Empresas do seletor:** `useMyCompanies()` (`GET /me/companies`), sob a chave da sessão (`['session', 'companies']`). Invalidar a sessão (ao mudar uma empresa ou os próprios vínculos) busca de novo, e o logout limpa. A lista fica fresca por 30s: voltando para a aba depois disso, busca de novo e acompanha a troca feita em outra aba (antes disso, quem corrige é o 409 das telas do RH). Também busca a cada 20 minutos, para a URL da logo (vale 1h) não expirar.
+- **A troca:** cancela uma busca da lista que já estava em andamento, para ela não chegar depois com a empresa anterior. Se a troca falhar, a lista é buscada de novo (num 403 a empresa saiu da lista; sem resposta, a troca pode ter sido feita) e o aviso aparece no seletor.
+- **Trocou de empresa** (aqui, em outra aba ou porque a ativa saiu da lista): o `useFollowActiveCompany`, na AppShell, apaga o cache das outras empresas e, numa página de um registro do RH (`/colaboradores/123`, e também `/colaboradores/novo`), volta para a listagem da seção. As páginas da administração (`/empresas`, `/usuarios`) não mudam.
 
 ### Telas do RH
 
 Todo dado do RH pertence à empresa ativa. Nas telas do RH:
 
-- **Consultas:** use `useCompanyQuery(chave, ({ companyId, signal }) => ...)`. A chave fica `['company', companyId, ...chave]`: trocar de empresa já busca os dados da nova, e os de uma empresa nunca aparecem na outra. Sem empresa, a consulta não roda.
-- **Chamadas:** passe a empresa no `apiFetch` (`activeCompanyId`), também nos envios (use `useActiveCompanyId()`). Ela vai no cabeçalho `X-Active-Company`: se o usuário trocou de empresa em outra aba, o server responde 409 em vez de gravar na empresa errada.
-- **Empresa que deixou de valer:** 403 `ACTIVE_COMPANY_UNAVAILABLE` (desativada ou desvinculada) ou 409 `ACTIVE_COMPANY_CHANGED` (troca em outra aba). O `QueryClient` (`src/lib/query-client.ts`) reconhece os dois pelo `code` do `ApiError` e busca de novo as empresas. O server responde com a empresa que vale agora, e a tela recarrega nela. Enquanto isso, a tela mostra o carregando, não o erro: use `isActiveCompanyError(error)` para não mostrar esse erro.
+- **Página:** dentro do `CompanyScope` (`src/components/layout/company-scope.tsx`), como as da administração ficam dentro do `RequireAdmin`. Ele espera a empresa, mostra o aviso "procure a TI" quando o usuário não tem nenhuma e, ao trocar de empresa, monta a página do zero. Sem isso, uma página guardada pelo Next (`<Activity>`) voltaria com o estado da empresa anterior, como um formulário preenchido com um registro dela.
+- **Consultas:** use `useCompanyQuery(chave, ({ companyId, signal }) => ...)`. A chave fica `['company', companyId, ...chave]`: trocar de empresa já busca os dados da nova, e os de uma empresa nunca aparecem na outra.
+- **Chamadas:** passe a empresa no `apiFetch` (`activeCompanyId`), também nos envios (use `useActiveCompanyId()`). Ela vai no cabeçalho `X-Active-Company`: se o usuário trocou de empresa em outra aba, o server responde 409 em vez de gravar na empresa errada. Sem o `activeCompanyId`, o cabeçalho não vai e essa proteção se perde.
+- **Empresa que deixou de valer:** 403 `ACTIVE_COMPANY_UNAVAILABLE` (desativada ou desvinculada) ou 409 `ACTIVE_COMPANY_CHANGED` (troca em outra aba), reconhecidos pelo `code` do `ApiError` (`isActiveCompanyError`).
+  - Numa consulta, o `useCompanyQuery` busca de novo a empresa ativa e tenta mais uma vez, sem mostrar o erro nesse meio-tempo. Se a empresa mudou, a tela recarrega na nova; se continua a mesma, a nova tentativa já funciona. Se falhar de novo, a tela mostra o erro como qualquer outro.
+  - Num envio, o erro aparece no formulário (nada foi gravado), e o `QueryClient` (`src/lib/query-client.ts`) busca de novo a empresa ativa.
 
 ## Formulários
 

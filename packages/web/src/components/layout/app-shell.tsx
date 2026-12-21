@@ -4,6 +4,7 @@ import { type ReactNode, useState } from 'react';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
+import { useFollowActiveCompany } from '@/lib/active-company';
 import { ApiError } from '@/lib/api/client';
 import { useSessionUser } from '@/lib/auth/session';
 import { errorMessage } from '@/lib/errors';
@@ -19,6 +20,9 @@ import { Sidebar } from './sidebar';
  */
 export function AppShell({ children }: { children: ReactNode }) {
   const session = useSessionUser();
+  // Acompanha a troca de empresa (cache e redirect) em qualquer estado da
+  // tela, não só com a sidebar montada.
+  useFollowActiveCompany();
   // No celular, o menu abre pelo botão e fecha ao escolher uma página.
   const [menuOpen, setMenuOpen] = useState(false);
 
