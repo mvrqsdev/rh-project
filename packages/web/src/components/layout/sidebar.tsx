@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 import { Suspense, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { useSignOut } from '@/lib/auth/session';
+import { CompanySwitch } from './company-switch';
 
 interface NavItem {
   href: string;
@@ -101,8 +102,7 @@ export function Sidebar({ user, onNavigate }: SidebarProps) {
     <div className="flex h-full flex-col gap-6 p-4">
       <p className="px-3 text-lg font-semibold text-zinc-900">RH Admissões</p>
 
-      {/* Espaço reservado para o seletor de empresas (CompanySwitch, #27). */}
-      <div data-slot="company-switch" />
+      <CompanySwitch onSwitch={onNavigate} />
 
       <nav aria-label="Menu principal" className="flex flex-col gap-6">
         <NavLinks items={MAIN_NAV} onNavigate={onNavigate} />

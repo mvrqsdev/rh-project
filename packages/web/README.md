@@ -42,7 +42,23 @@ O cliente fica em `src/lib/api/client.ts` (`apiFetch`):
 - **Cache Components:** `useSearchParams`, `usePathname` e `useParams` suspendem em páginas que não são estáticas. Ponha o componente que os usa dentro de um `<Suspense>` pequeno, como os links da sidebar, e não em volta do layout inteiro: sem o boundary, o `next build` falha.
 - **Sessão:** o server renova a sessão a cada uso (cai depois de 1 dia parado, ou de 7 dias no total). Não há refresh token no web.
 - **Usuário logado:** `useSessionUser()` (`src/lib/auth/session.ts`), com o GET `/auth/me` em cache (TanStack Query). O perfil de admin ali só decide o que mostrar; o server recusa (403) o que não é permitido.
-- **Layout logado (`src/app/(app)`):** a `AppShell` carrega o usuário e monta a sidebar: espaço do seletor de empresas, menu, a seção "Administração" (Empresas e Usuários) só para administradores, o nome do usuário e o botão de sair.
+- **Layout logado (`src/app/(app)`):** a `AppShell` carrega o usuário e monta a sidebar: o seletor de empresas, o menu, a seção "Administração" (Empresas e Usuários) só para administradores, o nome do usuário e o botão de sair.
+
+## Empresa ativa
+
+O usuário do RH trabalha numa empresa por vez (#25). Quem guarda a escolha é o server, num cookie httpOnly; veja [Empresa ativa e escopo por empresa](../server/README.md#empresa-ativa-e-escopo-por-empresa) no README do server. No web, tudo fica em `src/lib/active-company.ts`.
+
+- **Seletor (`CompanySwitch`, no topo da sidebar):** logo e nome da empresa ativa e, com mais de uma, a lista para trocar (`PUT /me/active-company`). Com uma empresa só, mostra o nome, sem lista. Sem empresa disponível, não aparece; o início avisa o RH para procurar a TI.
+- **Empresas do seletor:** `useMyCompanies()` (`GET /me/companies`), sob a chave da sessão (`['session', 'companies']`). Invalidar a sessão (ao mudar uma empresa ou os próprios vínculos) busca de novo, e o logout limpa. Volta a buscar ao voltar para a aba, e assim acompanha a troca feita em outra aba.
+- **Trocou de empresa** (aqui, em outra aba ou porque a ativa saiu da lista): o cache das outras empresas é apagado e, numa página de um registro do RH (`/colaboradores/123`), a tela volta para a listagem da seção. As páginas da administração (`/empresas`, `/usuarios`) não mudam.
+
+### Telas do RH
+
+Todo dado do RH pertence à empresa ativa. Nas telas do RH:
+
+- **Consultas:** use `useCompanyQuery(chave, ({ companyId, signal }) => ...)`. A chave fica `['company', companyId, ...chave]`: trocar de empresa já busca os dados da nova, e os de uma empresa nunca aparecem na outra. Sem empresa, a consulta não roda.
+- **Chamadas:** passe a empresa no `apiFetch` (`activeCompanyId`), também nos envios (use `useActiveCompanyId()`). Ela vai no cabeçalho `X-Active-Company`: se o usuário trocou de empresa em outra aba, o server responde 409 em vez de gravar na empresa errada.
+- **Empresa que deixou de valer:** 403 `ACTIVE_COMPANY_UNAVAILABLE` (desativada ou desvinculada) ou 409 `ACTIVE_COMPANY_CHANGED` (troca em outra aba). O `QueryClient` (`src/lib/query-client.ts`) reconhece os dois pelo `code` do `ApiError` e busca de novo as empresas. O server responde com a empresa que vale agora, e a tela recarrega nela. Enquanto isso, a tela mostra o carregando, não o erro: use `isActiveCompanyError(error)` para não mostrar esse erro.
 
 ## Formulários
 

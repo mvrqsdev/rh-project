@@ -8,7 +8,17 @@ import { AppShell } from './app-shell';
 
 const navigation = vi.hoisted(() => ({ pathname: '/' }));
 
-vi.mock('next/navigation', () => ({ usePathname: () => navigation.pathname }));
+vi.mock('next/navigation', () => ({
+  usePathname: () => navigation.pathname,
+  useRouter: () => ({ replace: vi.fn() }),
+}));
+vi.mock('@/lib/api/me', () => ({
+  getMyCompanies: vi.fn(async () => ({
+    companies: [],
+    activeCompanyId: null,
+  })),
+  switchActiveCompany: vi.fn(),
+}));
 vi.mock('@/lib/api/auth', () => ({
   getSessionUser: vi.fn(),
   signOut: vi.fn(),
