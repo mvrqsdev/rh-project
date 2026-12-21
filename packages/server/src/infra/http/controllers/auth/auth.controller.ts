@@ -12,14 +12,18 @@ import {
   HttpCode,
   HttpStatus,
   Post,
+  Res,
   UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
 import { SkipThrottle, Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import type { SessionResponse } from '@rh/contracts';
+import type { Response } from 'express';
 import { AuthenticateUserService } from '../../../../domain/users/application/services/authenticate-user.service';
 import { CompleteFirstAccessService } from '../../../../domain/users/application/services/complete-first-access.service';
+import { GetActiveCompanyService } from '../../../../domain/users/application/services/get-active-company.service';
 import type { User } from '../../../../domain/users/enterprise/entities/user';
+import { writeActiveCompanyCookie } from '../../company-scope/active-company-cookie';
 import { FirstAccessDto } from '../../dtos/auth/first-access.dto';
 import { ForgotPasswordDto } from '../../dtos/auth/forgot-password.dto';
 import { ResetPasswordDto } from '../../dtos/auth/reset-password.dto';
@@ -38,7 +42,23 @@ export class AuthController {
     private readonly passwordReset: PasswordResetService,
     private readonly completeFirstAccess: CompleteFirstAccessService,
     private readonly userCompanies: UserCompanies,
+    private readonly getActiveCompany: GetActiveCompanyService,
   ) {}
+
+  /**
+   * Abre a sessão e define a empresa ativa deste navegador: a última usada,
+   * se ainda estiver disponível; senão a primeira ativa vinculada; sem
+   * nenhuma, sem empresa (apaga o cookie de uma sessão anterior).
+   */
+  private async signIn(user: User, response: Response): Promise<void> {
+    // Grava o cookie, apaga a sessão anterior deste navegador (session
+    // fixation) e recusa um login vindo de outra origem (403).
+    await this.signInService.signIn(user.id.toString(), { method: 'password' });
+
+    const { activeCompany } = (await this.getActiveCompany.execute({ user }))
+      .value;
+    writeActiveCompanyCookie(response, activeCompany?.id.toString() ?? null);
+  }
 
   private async present(user: User): Promise<SessionResponse> {
     return AuthUserPresenter.toHTTP(user, await this.userCompanies.for([user]));
@@ -53,29 +73,32 @@ export class AuthController {
   @SkipThrottle({ email: true })
   @Post('login')
   @HttpCode(HttpStatus.OK)
-  async login(@Body() body: SignInDto): Promise<SessionResponse> {
+  async login(
+    @Body() body: SignInDto,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<SessionResponse> {
     const result = await this.authenticateUser.execute(body);
     if (result.isLeft()) {
       throw new UnauthorizedException(result.value.message);
     }
 
     const { user } = result.value;
-    // Grava o cookie, apaga a sessão anterior deste navegador (session
-    // fixation) e recusa um login vindo de outra origem (403).
-    await this.signInService.signIn(user.id.toString(), { method: 'password' });
+    await this.signIn(user, response);
 
     return this.present(user);
   }
 
   /**
-   * Encerra a sessão deste navegador e apaga o cookie. Pública: com a sessão
-   * já expirada, o web ainda consegue limpar o cookie. Sempre 204.
+   * Encerra a sessão deste navegador e apaga os cookies (sessão e empresa
+   * ativa). Pública: com a sessão já expirada, o web ainda consegue limpar
+   * os cookies. Sempre 204.
    */
   @Public()
   @Post('logout')
   @HttpCode(HttpStatus.NO_CONTENT)
-  async logout(): Promise<void> {
+  async logout(@Res({ passthrough: true }) response: Response): Promise<void> {
     await this.signInService.signOut();
+    writeActiveCompanyCookie(response, null);
   }
 
   @Get('me')
@@ -125,14 +148,17 @@ export class AuthController {
   @SkipThrottle({ email: true })
   @Post('first-access')
   @HttpCode(HttpStatus.OK)
-  async firstAccess(@Body() body: FirstAccessDto): Promise<SessionResponse> {
+  async firstAccess(
+    @Body() body: FirstAccessDto,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<SessionResponse> {
     const result = await this.completeFirstAccess.execute(body);
     if (result.isLeft()) {
       throw new BadRequestException(result.value.message);
     }
 
     const { user } = result.value;
-    await this.signInService.signIn(user.id.toString(), { method: 'password' });
+    await this.signIn(user, response);
 
     return this.present(user);
   }

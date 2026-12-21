@@ -15,20 +15,24 @@ import { ChangeUserStatusService } from '../../../domain/users/application/servi
 import { CompleteFirstAccessService } from '../../../domain/users/application/services/complete-first-access.service';
 import { CreateUserService } from '../../../domain/users/application/services/create-user.service';
 import { EditUserService } from '../../../domain/users/application/services/edit-user.service';
+import { GetActiveCompanyService } from '../../../domain/users/application/services/get-active-company.service';
 import { GetUserService } from '../../../domain/users/application/services/get-user.service';
 import { ListUsersService } from '../../../domain/users/application/services/list-users.service';
 import { ResendFirstAccessService } from '../../../domain/users/application/services/resend-first-access.service';
+import { SwitchActiveCompanyService } from '../../../domain/users/application/services/switch-active-company.service';
 import { UserSessions } from '../../../domain/users/application/sessions/user-sessions';
 import { AuthModule } from '../../auth/auth.module';
 import { DatabaseModule } from '../../database/database.module';
 import { EnvModule } from '../../env/env.module';
 import { FileStorageModule } from '../../storage/file-storage.module';
+import { CompanyScopeModule } from '../company-scope/company-scope.module';
 import { CompanyLogoUrls } from '../presenters/companies/company-logo-urls';
 import { UserCompanies } from '../presenters/users/user-companies';
 import { throttlingOptions } from '../throttling';
 import { AuthController } from './auth/auth.controller';
 import { CompaniesController } from './companies/companies.controller';
 import { HealthController } from './health/health.controller';
+import { MeController } from './me/me.controller';
 import { UsersController } from './users/users.controller';
 
 // Os services do domínio não conhecem o Nest: entram aqui por `useFactory`.
@@ -38,6 +42,7 @@ import { UsersController } from './users/users.controller';
     AuthModule,
     DatabaseModule,
     FileStorageModule,
+    CompanyScopeModule,
     ThrottlerModule.forRoot(throttlingOptions),
   ],
   controllers: [
@@ -45,6 +50,7 @@ import { UsersController } from './users/users.controller';
     AuthController,
     CompaniesController,
     UsersController,
+    MeController,
   ],
   providers: [
     CompanyLogoUrls,
@@ -127,6 +133,18 @@ import { UsersController } from './users/users.controller';
       provide: ListUsersService,
       inject: [UsersRepository],
       useFactory: (users: UsersRepository) => new ListUsersService(users),
+    },
+    {
+      provide: GetActiveCompanyService,
+      inject: [CompaniesRepository],
+      useFactory: (companies: CompaniesRepository) =>
+        new GetActiveCompanyService(companies),
+    },
+    {
+      provide: SwitchActiveCompanyService,
+      inject: [UsersRepository, CompaniesRepository],
+      useFactory: (users: UsersRepository, companies: CompaniesRepository) =>
+        new SwitchActiveCompanyService(users, companies),
     },
     {
       provide: CompleteFirstAccessService,

@@ -28,7 +28,9 @@ model Company {
   createdAt DateTime  @default(now()) @map("created_at")
   updatedAt DateTime? @map("updated_at")
 
-  users UserCompany[]
+  users      UserCompany[]
+  /// Usuários para quem esta é a última empresa usada.
+  lastUsedBy User[]        @relation("UserLastCompany")
 
   @@index([name])
   @@map("companies")
@@ -45,22 +47,27 @@ enum UserStatus {
 
 /// Usuários do sistema (RH ou TI).
 model User {
-  id                        String         @id @db.Uuid
+  id                        String        @id @db.Uuid
   name                      String
   /// Normalizado: sem espaços nas pontas, minúsculo, Unicode NFC.
-  email                     String         @unique
+  email                     String        @unique
   /// Hash scrypt do @nestjs/authentication. Nulo antes do primeiro acesso.
-  passwordHash              String?        @map("password_hash")
-  isAdmin                   Boolean        @default(false) @map("is_admin")
+  passwordHash              String?       @map("password_hash")
+  isAdmin                   Boolean       @default(false) @map("is_admin")
   status                    UserStatus
   /// SHA-256 do token do link de primeiro acesso: o token em si não fica no
   /// banco. Nulo depois do primeiro acesso. Reenviar troca o hash (o link
   /// anterior deixa de valer).
-  firstAccessTokenHash      String?        @unique @map("first_access_token_hash")
-  firstAccessTokenExpiresAt DateTime?      @map("first_access_token_expires_at")
-  createdAt                 DateTime       @default(now()) @map("created_at")
-  updatedAt                 DateTime?      @map("updated_at")
+  firstAccessTokenHash      String?       @unique @map("first_access_token_hash")
+  firstAccessTokenExpiresAt DateTime?     @map("first_access_token_expires_at")
+  createdAt                 DateTime      @default(now()) @map("created_at")
+  updatedAt                 DateTime?     @map("updated_at")
   companies                 UserCompany[]
+  /// A última empresa escolhida no seletor: o login começa por ela, se ainda
+  /// estiver vinculada e ativa. Gravada à parte do resto do usuário
+  /// (`saveLastCompany`), sem mexer no `updated_at`.
+  lastCompanyId             String?       @map("last_company_id") @db.Uuid
+  lastCompany               Company?      @relation("UserLastCompany", fields: [lastCompanyId], references: [id], onDelete: SetNull)
 
   @@index([name])
   @@map("users")

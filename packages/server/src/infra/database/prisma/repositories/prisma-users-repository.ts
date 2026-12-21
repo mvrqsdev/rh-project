@@ -112,12 +112,25 @@ export class PrismaUsersRepository implements UsersRepository {
   async create(user: User): Promise<void> {
     await this.writing(user, () =>
       this.aggregateTransaction.run(user, async (tx) => {
-        await tx.user.create({ data: PrismaUserMapper.toPrisma(user) });
+        await tx.user.create({
+          data: {
+            ...PrismaUserMapper.toPrisma(user),
+            lastCompanyId: user.lastCompanyId?.toString() ?? null,
+          },
+        });
         // Usuário novo: todos os vínculos são novos no banco.
         await this.insertCompanies(tx, user, user.companyIds);
       }),
     );
     this.committed(user);
+  }
+
+  async saveLastCompany(user: User): Promise<void> {
+    // Sem `updatedAt` e sem conferir a versão: veja o `UsersRepository`.
+    await this.prisma.user.update({
+      where: { id: user.id.toString() },
+      data: { lastCompanyId: user.lastCompanyId?.toString() ?? null },
+    });
   }
 
   async save(user: User): Promise<void> {
