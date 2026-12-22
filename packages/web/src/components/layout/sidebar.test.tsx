@@ -3,12 +3,23 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { signOut } from '@/lib/api/auth';
 import { browser } from '@/lib/api/client';
-import { renderWithClient } from '@/test/utils';
+import { getMyCompanies, switchActiveCompany } from '@/lib/api/me';
+import { renderWithClient, uuid } from '@/test/utils';
 import { Sidebar } from './sidebar';
 
 const navigation = vi.hoisted(() => ({ pathname: '/' }));
 
-vi.mock('next/navigation', () => ({ usePathname: () => navigation.pathname }));
+vi.mock('next/navigation', () => ({
+  usePathname: () => navigation.pathname,
+  useRouter: () => ({ replace: vi.fn() }),
+}));
+vi.mock('@/lib/api/me', () => ({
+  getMyCompanies: vi.fn(async () => ({
+    companies: [],
+    activeCompanyId: null,
+  })),
+  switchActiveCompany: vi.fn(),
+}));
 vi.mock('@/lib/api/auth', () => ({ signOut: vi.fn() }));
 
 const rh = {
@@ -67,6 +78,28 @@ describe('Sidebar', () => {
     expect(screen.getByRole('link', { name: 'Início' })).not.toHaveAttribute(
       'aria-current',
     );
+  });
+
+  it('mostra o seletor de empresas e, ao trocar, fecha o menu', async () => {
+    const acme = { id: uuid(), name: 'Acme', logoUrl: null };
+    const merya = { id: uuid(), name: 'Mérya', logoUrl: null };
+    vi.mocked(getMyCompanies).mockResolvedValueOnce({
+      companies: [acme, merya],
+      activeCompanyId: acme.id,
+    });
+    vi.mocked(switchActiveCompany).mockResolvedValueOnce({
+      companies: [acme, merya],
+      activeCompanyId: merya.id,
+    });
+    const onNavigate = vi.fn();
+    renderWithClient(<Sidebar user={rh} onNavigate={onNavigate} />);
+
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Acme, trocar de empresa' }),
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Mérya' }));
+
+    await waitFor(() => expect(onNavigate).toHaveBeenCalled());
   });
 
   it('mostra o usuário e sai', async () => {

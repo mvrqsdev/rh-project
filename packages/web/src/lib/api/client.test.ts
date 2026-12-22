@@ -69,6 +69,26 @@ describe('apiFetch', () => {
     });
   });
 
+  it('manda a empresa que a tela mostra no cabeçalho X-Active-Company', async () => {
+    fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+
+    await apiFetch('/employees', {
+      method: 'POST',
+      body: { name: 'Acme' },
+      activeCompanyId: 'c1',
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/employees', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'X-Active-Company': 'c1',
+      },
+      body: '{"name":"Acme"}',
+      signal: undefined,
+    });
+  });
+
   it('recusa uma resposta fora do contrato', async () => {
     fetchMock.mockResolvedValue(jsonResponse({ id: 'x' }));
 
@@ -98,6 +118,26 @@ describe('apiFetch', () => {
     await expect(apiFetch('/x')).rejects.toEqual(
       new ApiError(404, 'A requisição falhou (404).'),
     );
+  });
+
+  it('guarda o code do erro, quando o server manda', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse(
+        {
+          statusCode: 403,
+          error: 'Forbidden',
+          code: 'ACTIVE_COMPANY_UNAVAILABLE',
+          message: 'A empresa selecionada foi desativada.',
+        },
+        403,
+      ),
+    );
+
+    await expect(apiFetch('/x')).rejects.toMatchObject({
+      status: 403,
+      code: 'ACTIVE_COMPANY_UNAVAILABLE',
+      message: 'A empresa selecionada foi desativada.',
+    });
   });
 
   it('troca as mensagens em inglês de 429 e 5xx', async () => {
