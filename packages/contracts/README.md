@@ -19,6 +19,10 @@ src/
 ├── auth/first-access.contract.ts    POST /auth/first-access      firstAccessRequestSchema / FirstAccessRequest
 ├── companies/company.contract.ts    /companies (só admin)        companyRequestSchema, listCompaniesQuerySchema,
 │                                                                 companyResponseSchema, companyListResponseSchema...
+├── document-templates/              /global-document-templates   documentTemplateRequestSchema (chave repetida: erro
+│   document-template.contract.ts    (só admin) e                 no campo key), listDocumentTemplatesQuerySchema,
+│                                    /document-templates (RH)     documentTemplateResponseSchema,
+│                                                                 documentTemplateListResponseSchema...
 ├── health/health.contract.ts        GET /health                  healthResponseSchema / HealthResponse
 ├── me/active-company.contract.ts    /me/companies,               myCompaniesResponseSchema,
 │                                    /me/active-company           switchActiveCompanyRequestSchema,

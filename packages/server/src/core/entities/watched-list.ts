@@ -6,6 +6,10 @@
 //   class RequestDocumentList extends WatchedList<RequestDocument> {
 //     compareItems(a, b) { return a.id.equals(b.id); }
 //   }
+//
+// Itens imutáveis também podem ser alterados: `update()` troca o item por
+// outro com o mesmo id, e a subclasse que implementa `hasChanged` passa a
+// devolver os alterados em `getUpdatedItems()`.
 export abstract class WatchedList<T> {
   private currentItems: T[];
   private initial: T[];
@@ -30,6 +34,26 @@ export abstract class WatchedList<T> {
 
   getRemovedItems(): readonly T[] {
     return this.removedItems;
+  }
+
+  /**
+   * Itens que já estavam na base e continuam na lista, mas mudaram
+   * (`hasChanged` entre o item da base e o atual). Para listas de itens
+   * imutáveis, alterados com `update()`: um item alterado no lugar é o mesmo
+   * objeto da base e não aparece aqui.
+   */
+  getUpdatedItems(): readonly T[] {
+    return this.currentItems.filter((item) => {
+      const before = this.initial.find((other) =>
+        this.compareItems(other, item),
+      );
+      return before !== undefined && this.hasChanged(before, item);
+    });
+  }
+
+  /** Diz se o item mudou desde a base. Sem sobrescrever, nunca muda. */
+  protected hasChanged(_before: T, _after: T): boolean {
+    return false;
   }
 
   /** Chamado pelo repositório após salvar: os itens atuais viram a base. */
