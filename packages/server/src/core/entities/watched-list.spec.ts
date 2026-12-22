@@ -148,4 +148,74 @@ describe('WatchedList', () => {
     expect(list.getItems()).toEqual([]);
     expect(list.getRemovedItems()).toEqual([{ id: 'a' }]);
   });
+
+  describe('itens alterados', () => {
+    interface Item {
+      id: string;
+      label: string;
+    }
+
+    class ItemList extends WatchedList<Item> {
+      compareItems(a: Item, b: Item) {
+        return a.id === b.id;
+      }
+
+      protected hasChanged(before: Item, after: Item) {
+        return before.label !== after.label;
+      }
+    }
+
+    it('update com um item trocado por outro de mesmo id: alterado, não novo', () => {
+      const list = new ItemList([
+        { id: 'a', label: 'RG' },
+        { id: 'b', label: 'CPF' },
+      ]);
+
+      list.update([
+        { id: 'a', label: 'RG (frente e verso)' },
+        { id: 'b', label: 'CPF' },
+        { id: 'c', label: 'CNH' },
+      ]);
+
+      expect(list.getUpdatedItems()).toEqual([
+        { id: 'a', label: 'RG (frente e verso)' },
+      ]);
+      expect(list.getNewItems()).toEqual([{ id: 'c', label: 'CNH' }]);
+      expect(list.getRemovedItems()).toEqual([]);
+    });
+
+    it('item removido ou novo não conta como alterado', () => {
+      const list = new ItemList([{ id: 'a', label: 'RG' }]);
+
+      list.update([{ id: 'b', label: 'RG' }]);
+
+      expect(list.getUpdatedItems()).toEqual([]);
+    });
+
+    it('voltar ao valor da base desfaz a alteração', () => {
+      const list = new ItemList([{ id: 'a', label: 'RG' }]);
+
+      list.update([{ id: 'a', label: 'CPF' }]);
+      list.update([{ id: 'a', label: 'RG' }]);
+
+      expect(list.getUpdatedItems()).toEqual([]);
+    });
+
+    it('o commit leva a alteração para a base', () => {
+      const list = new ItemList([{ id: 'a', label: 'RG' }]);
+      list.update([{ id: 'a', label: 'CPF' }]);
+
+      list.commit();
+
+      expect(list.getUpdatedItems()).toEqual([]);
+    });
+
+    it('sem hasChanged, nada é alterado', () => {
+      const list = new NumberList([1]);
+
+      list.update([1]);
+
+      expect(list.getUpdatedItems()).toEqual([]);
+    });
+  });
 });

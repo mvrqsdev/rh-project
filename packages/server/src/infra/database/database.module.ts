@@ -2,11 +2,13 @@ import { Module } from '@nestjs/common';
 import { OutboxStorage } from '@nestjs/outbox';
 import { fromPrisma, PostgresOutboxStore } from '@nestjs/outbox/postgres';
 import { CompaniesRepository } from '../../domain/companies/application/repositories/companies-repository';
+import { DocumentTemplatesRepository } from '../../domain/document-templates/application/repositories/document-templates-repository';
 import { UsersRepository } from '../../domain/users/application/repositories/users-repository';
 import { EnvModule } from '../env/env.module';
 import { AggregateTransaction } from './prisma/aggregate-transaction';
 import { PrismaService } from './prisma/prisma.service';
 import { PrismaCompaniesRepository } from './prisma/repositories/prisma-companies-repository';
+import { PrismaDocumentTemplatesRepository } from './prisma/repositories/prisma-document-templates-repository';
 import { PrismaUsersRepository } from './prisma/repositories/prisma-users-repository';
 
 @Module({
@@ -31,7 +33,17 @@ import { PrismaUsersRepository } from './prisma/repositories/prisma-users-reposi
     { provide: CompaniesRepository, useExisting: PrismaCompaniesRepository },
     PrismaUsersRepository,
     { provide: UsersRepository, useExisting: PrismaUsersRepository },
+    PrismaDocumentTemplatesRepository,
+    {
+      provide: DocumentTemplatesRepository,
+      useExisting: PrismaDocumentTemplatesRepository,
+    },
   ],
-  exports: [PrismaService, CompaniesRepository, UsersRepository],
+  exports: [
+    PrismaService,
+    CompaniesRepository,
+    UsersRepository,
+    DocumentTemplatesRepository,
+  ],
 })
 export class DatabaseModule {}

@@ -9,6 +9,9 @@ generator client {
   // `./arquivo.js` para o `.ts` gerado.
   moduleFormat        = "cjs"
   importFileExtension = ""
+  // Índices únicos parciais (`where:`): o nome do template global é único
+  // entre os globais (`document_templates`).
+  previewFeatures     = ["partialIndexes"]
 }
 
 datasource db {
@@ -28,9 +31,10 @@ model Company {
   createdAt DateTime  @default(now()) @map("created_at")
   updatedAt DateTime? @map("updated_at")
 
-  users      UserCompany[]
+  users             UserCompany[]
   /// Usuários para quem esta é a última empresa usada.
-  lastUsedBy User[]        @relation("UserLastCompany")
+  lastUsedBy        User[]             @relation("UserLastCompany")
+  documentTemplates DocumentTemplate[]
 
   @@index([name])
   @@map("companies")
@@ -123,4 +127,49 @@ model EmailToken {
   @@index([userId, purpose])
   @@index([expiresAt])
   @@map("email_tokens")
+}
+
+/// Templates de documentação (#28): globais (`company_id` nulo, mantidos pela
+/// TI) ou de uma empresa. O agregado DocumentTemplate guarda os documentos
+/// numa WatchedList: o repositório grava só os novos, removidos e alterados.
+model DocumentTemplate {
+  id        String    @id @db.Uuid
+  /// Nula: template global.
+  companyId String?   @map("company_id") @db.Uuid
+  /// Empresa não é excluída, só desativada.
+  company   Company?  @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  /// Collation `pt-BR-x-icu` (na migration), como `companies.name`.
+  name      String
+  /// O nome normalizado (`DocumentTemplate.nameKey`): único no escopo.
+  nameKey   String    @map("name_key")
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime? @map("updated_at")
+
+  documents DocumentTemplateItem[]
+
+  /// Nome único entre os da mesma empresa (no Postgres, `NULL` não se
+  /// repete: os globais ficam no índice parcial abaixo).
+  @@unique([companyId, nameKey])
+  @@unique([nameKey], map: "document_templates_global_name_key_key", where: raw("company_id IS NULL"))
+  @@index([name])
+  @@map("document_templates")
+}
+
+/// Um documento do template, na posição `position` (a partir de 0). A chave
+/// é única no template, mas sem índice: trocar a chave de dois documentos
+/// num save passaria por um estado repetido. Quem garante é o agregado, e o
+/// travamento otimista do template impede dois saves misturados.
+model DocumentTemplateItem {
+  id          String           @id @db.Uuid
+  templateId  String           @map("template_id") @db.Uuid
+  template    DocumentTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  position    Int
+  label       String
+  key         String
+  instruction String?
+  /// De 1 a 10 (conferido no domínio).
+  maxFiles    Int              @map("max_files")
+
+  @@index([templateId, position])
+  @@map("document_template_items")
 }

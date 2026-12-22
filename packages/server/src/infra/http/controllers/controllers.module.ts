@@ -7,6 +7,12 @@ import { EditCompanyService } from '../../../domain/companies/application/servic
 import { GetCompanyService } from '../../../domain/companies/application/services/get-company.service';
 import { ListCompaniesService } from '../../../domain/companies/application/services/list-companies.service';
 import { UploadCompanyLogoService } from '../../../domain/companies/application/services/upload-company-logo.service';
+import { DocumentTemplatesRepository } from '../../../domain/document-templates/application/repositories/document-templates-repository';
+import { CreateDocumentTemplateService } from '../../../domain/document-templates/application/services/create-document-template.service';
+import { EditDocumentTemplateService } from '../../../domain/document-templates/application/services/edit-document-template.service';
+import { DeleteDocumentTemplateService } from '../../../domain/document-templates/application/services/delete-document-template.service';
+import { GetDocumentTemplateService } from '../../../domain/document-templates/application/services/get-document-template.service';
+import { ListDocumentTemplatesService } from '../../../domain/document-templates/application/services/list-document-templates.service';
 import { FileStorage } from '../../../domain/shared/application/storage/file-storage';
 import { PasswordHasher } from '../../../domain/users/application/cryptography/password-hasher';
 import { TokenGenerator } from '../../../domain/users/application/cryptography/token-generator';
@@ -31,6 +37,8 @@ import { UserCompanies } from '../presenters/users/user-companies';
 import { throttlingOptions } from '../throttling';
 import { AuthController } from './auth/auth.controller';
 import { CompaniesController } from './companies/companies.controller';
+import { DocumentTemplatesController } from './document-templates/document-templates.controller';
+import { GlobalDocumentTemplatesController } from './document-templates/global-document-templates.controller';
 import { HealthController } from './health/health.controller';
 import { MeController } from './me/me.controller';
 import { UsersController } from './users/users.controller';
@@ -51,6 +59,8 @@ import { UsersController } from './users/users.controller';
     CompaniesController,
     UsersController,
     MeController,
+    GlobalDocumentTemplatesController,
+    DocumentTemplatesController,
   ],
   providers: [
     CompanyLogoUrls,
@@ -154,6 +164,36 @@ import { UsersController } from './users/users.controller';
         tokens: TokenGenerator,
         hasher: PasswordHasher,
       ) => new CompleteFirstAccessService(users, tokens, hasher),
+    },
+    {
+      provide: CreateDocumentTemplateService,
+      inject: [DocumentTemplatesRepository],
+      useFactory: (templates: DocumentTemplatesRepository) =>
+        new CreateDocumentTemplateService(templates),
+    },
+    {
+      provide: EditDocumentTemplateService,
+      inject: [DocumentTemplatesRepository],
+      useFactory: (templates: DocumentTemplatesRepository) =>
+        new EditDocumentTemplateService(templates),
+    },
+    {
+      provide: DeleteDocumentTemplateService,
+      inject: [DocumentTemplatesRepository],
+      useFactory: (templates: DocumentTemplatesRepository) =>
+        new DeleteDocumentTemplateService(templates),
+    },
+    {
+      provide: GetDocumentTemplateService,
+      inject: [DocumentTemplatesRepository],
+      useFactory: (templates: DocumentTemplatesRepository) =>
+        new GetDocumentTemplateService(templates),
+    },
+    {
+      provide: ListDocumentTemplatesService,
+      inject: [DocumentTemplatesRepository],
+      useFactory: (templates: DocumentTemplatesRepository) =>
+        new ListDocumentTemplatesService(templates),
     },
   ],
 })

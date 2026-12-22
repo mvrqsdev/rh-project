@@ -54,23 +54,23 @@ test/
 
 ### Blocos do `core`
 
-| Bloco                       | Para que serve                                                                                                                                                                       |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `UniqueEntityID`            | Id das entidades (UUID gerado quando não é informado).                                                                                                                               |
-| `Entity<Props>`             | Entidade com identidade: igualdade pelo id. A subclasse expõe um `static create(...)`; o construtor é protegido.                                                                     |
-| `ValueObject<Props>`        | Objeto sem identidade (ex.: CPF, endereço): igualdade por todas as propriedades.                                                                                                     |
-| `AggregateRoot<Props>`      | Entidade raiz de um agregado. Gera eventos com `addDomainEvent` e os guarda até o repositório gravá-los no outbox.                                                                   |
-| `WatchedList<T>`            | Lista filha do agregado que rastreia itens novos (`getNewItems`) e removidos (`getRemovedItems`), para o repositório gravar só a diferença. `commit()` zera a diferença após o save. |
-| `DomainEvent`               | Evento serializável: `{ topic, payload }`, com payload só de JSON (ids, strings, números; datas como string ISO). É o que vai para o outbox.                                         |
-| `EventHandler<Event>`       | Reação a um evento (`handle(event)`), no `application`. A infra liga o handler ao outbox como consumidor.                                                                            |
-| `Either` / `left` / `right` | Retorno dos services: erro de domínio no `left`, sucesso no `right`, sem lançar exceção.                                                                                             |
-| `DomainError`               | Base dos erros de domínio. `ResourceNotFoundError` e `NotAllowedError` já existem.                                                                                                   |
+| Bloco                       | Para que serve                                                                                                                                                                                                                         |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `UniqueEntityID`            | Id das entidades (UUID gerado quando não é informado).                                                                                                                                                                                 |
+| `Entity<Props>`             | Entidade com identidade: igualdade pelo id. A subclasse expõe um `static create(...)`; o construtor é protegido.                                                                                                                       |
+| `ValueObject<Props>`        | Objeto sem identidade (ex.: CPF, endereço): igualdade por todas as propriedades.                                                                                                                                                       |
+| `AggregateRoot<Props>`      | Entidade raiz de um agregado. Gera eventos com `addDomainEvent` e os guarda até o repositório gravá-los no outbox.                                                                                                                     |
+| `WatchedList<T>`            | Lista filha do agregado que rastreia itens novos (`getNewItems`), removidos (`getRemovedItems`) e, com `hasChanged`, alterados (`getUpdatedItems`), para o repositório gravar só a diferença. `commit()` zera a diferença após o save. |
+| `DomainEvent`               | Evento serializável: `{ topic, payload }`, com payload só de JSON (ids, strings, números; datas como string ISO). É o que vai para o outbox.                                                                                           |
+| `EventHandler<Event>`       | Reação a um evento (`handle(event)`), no `application`. A infra liga o handler ao outbox como consumidor.                                                                                                                              |
+| `Either` / `left` / `right` | Retorno dos services: erro de domínio no `left`, sucesso no `right`, sem lançar exceção.                                                                                                                                               |
+| `DomainError`               | Base dos erros de domínio. `ResourceNotFoundError` e `NotAllowedError` já existem.                                                                                                                                                     |
 
 ### Convenções
 
 - **Service ≠ HTTP.** O service recebe e devolve dados do domínio, nunca DTO HTTP. O controller converte a entrada (DTO, validado pelos contratos de `@rh/contracts`) e a saída (presenter), e transforma cada `DomainError` do `left` no status HTTP certo.
 - **Repositórios.** Cada repositório é uma classe abstrata no `application` do contexto (o Nest injeta pela classe). A implementação real fica na infra, e uma implementação in-memory fica em `test/repositories/`, usada nos testes unitários dos services, que rodam sem banco.
-- **Listas filhas.** Use `WatchedList` para coleções do agregado. No save, o repositório insere `getNewItems()`, apaga `getRemovedItems()` e, depois de gravar, chama `commit()` na lista, para um segundo save não repetir a diferença.
+- **Listas filhas.** Use `WatchedList` para coleções do agregado. No save, o repositório insere `getNewItems()`, apaga `getRemovedItems()` e, depois de gravar, chama `commit()` na lista, para um segundo save não repetir a diferença. Para itens que também mudam, faça os itens imutáveis, troque a lista com `update()` e implemente `hasChanged` na subclasse: os alterados saem em `getUpdatedItems()` (veja `DocumentTemplateItemList`).
 - **Eventos de domínio.** Os eventos **não** são despachados em memória. O agregado chama `addDomainEvent({ topic, payload })`, e o evento fica guardado nele. O repositório real grava o agregado e os eventos no outbox (`@nestjs/outbox`) na mesma transação (`prisma.$transaction(async (tx) => ...)`, com o id do agregado como `key`), e depois do commit tira do agregado os eventos gravados (`aggregate.clearEvents(gravados)`; sem argumento, `clearEvents()` tira todos). Se a transação falhar, nada vai para o outbox e os eventos continuam no agregado. O relay do outbox entrega as mensagens em segundo plano, com retry (ver #13 e #14).
 - **Handlers.** Ficam no `application`, implementam `EventHandler<Evento>` e não conhecem o outbox. A infra os liga como consumidores (`@OnOutboxMessage(topic, { consumer })`) e chama `handle({ topic, payload })`. A entrega é "pelo menos uma vez", então o handler precisa tolerar receber o mesmo evento de novo.
 - **Testes.** O repositório in-memory recebe um `InMemoryOutbox` (`test/events/`), chama `outbox.add(aggregate)` e depois `aggregate.clearEvents()` no save. O teste confere `outbox.messages` e executa o handler com `outbox.deliver(topic, handler)`. O fluxo completo (agregado → save → evento gravado → handler executado) está em `src/core/events/domain-event.spec.ts`.
@@ -484,6 +484,58 @@ export class EmployeesController {
 - **Abas desatualizadas (409):** o cookie é um só para todas as abas. Se o usuário troca de empresa numa aba, outra aba ainda mostra a anterior. Por isso o web manda em toda requisição do RH a empresa que a tela mostra, no cabeçalho `X-Active-Company` (`ACTIVE_COMPANY_HEADER`). Se ela não for a do cookie, a resposta é 409 com `code: "ACTIVE_COMPANY_CHANGED"` (`activeCompanyChangedErrorSchema`), e nada é lido nem gravado na empresa que a tela não mostra. O web então recarrega a tela na empresa atual. Sem o cabeçalho (ex.: curl), vale só o cookie.
 - **Convenção para services e repositórios do RH:** eles **sempre** recebem o `companyId` e filtram por ele, inclusive na busca por id (`findById(companyId, id)`, nunca só pelo id). Um registro de outra empresa é tratado como inexistente: 404, não 403, para não revelar que o id existe. O guard garante que o usuário pode trabalhar na empresa; o filtro garante que o dado é dela. Um sem o outro não basta.
 - **Teste:** `test/infra/http/active-company.e2e-spec.ts` mostra a convenção numa rota de teste. Cada controller do RH deve ter um e2e garantindo que os dados de uma empresa não aparecem na outra.
+
+## Templates de documentação
+
+O RH monta templates com os documentos que costuma pedir ("Documentação Básica", "Documentação Médica"), para pré-preencher a solicitação de documentação (#28). Usar um template **copia** os documentos para a solicitação: editar ou excluir o template não muda as solicitações já criadas.
+
+- **Dois escopos:** o **global** (`company_id` nulo) é mantido só pela TI e aparece, somente leitura, para o RH de todas as empresas. O **da empresa** é mantido pelo RH da empresa ativa e só aparece nela.
+- **Agregado `DocumentTemplate`** (`src/domain/document-templates/`): nome e documentos em ordem. Cada documento (`DocumentTemplateItem`) tem label, chave, instrução opcional e quantidade máxima de arquivos.
+- **Regras do agregado** (`DocumentTemplate.new` e `edit`, que recusam sem mudar nada):
+  - nome com algum caractere, até 200;
+  - de 1 a 50 documentos;
+  - label até 200; instrução até 1000 (vazia vira `null`); de 1 a 10 arquivos (padrão 1);
+  - chave no formato do value object **`DocumentKey`** (`src/domain/shared/enterprise/`: minúsculas, números, `_` e `-`, até 100), sem repetir no template. O `DocumentKey` fica no `shared` porque a solicitação de documentação também vai usar.
+- **Nome único no escopo,** sem diferenciar maiúsculas e espaços repetidos (`DocumentTemplate.nameKey`, coluna `name_key`). O service confere antes de gravar, e o banco garante numa corrida:
+  - `@@unique([companyId, nameKey])` para os da empresa;
+  - um índice único parcial (`WHERE company_id IS NULL`) para os globais, porque no Postgres `NULL` nunca se repete num índice único. O índice parcial usa a preview feature `partialIndexes` do Prisma, ligada no `schema.prisma`.
+- **Editar a lista:** o `PUT` manda a lista inteira, na ordem nova. Um documento com `id` altera o que já existe (o id continua o mesmo), um sem `id` é novo, e os que faltam são removidos. Um `id` que não está no template dá 409 (`ConcurrentUpdateError`): o mais provável é a tela ter sido aberta antes de outra pessoa remover o documento.
+- **Limite: tela aberta há muito tempo.** O `PUT` não leva a versão que a tela leu. Se outra pessoa salvou o template depois que a tela abriu (sem remover documentos), o `PUT` da tela antiga grava por cima, inclusive removendo um documento que a outra pessoa adicionou. É o mesmo comportamento das empresas e dos usuários.
+- **Gravação:** os documentos ficam numa `WatchedList` (`DocumentTemplateItemList`). Os itens são imutáveis: alterar troca o item por outro de mesmo id. Assim o `PrismaDocumentTemplatesRepository` grava só a diferença: apaga os removidos, altera os que mudaram (inclusive só de posição) e insere os novos.
+- **Chave única sem índice no banco:** trocar a chave de dois documentos num save passaria por um estado repetido. Quem garante é o agregado, com o travamento otimista do template (`updated_at`, `ConcurrentUpdateError`, 409): dois saves que rodam ao mesmo tempo não se misturam. O save de um template que outra requisição excluiu também dá 409.
+- **Excluir** apaga de verdade, com os documentos (`ON DELETE CASCADE`).
+- **Ordem alfabética:** a coluna `document_templates.name` usa a collation `pt-BR-x-icu`, como a das empresas.
+
+| Service                         | O que faz                                                                         |
+| ------------------------------- | --------------------------------------------------------------------------------- |
+| `CreateDocumentTemplateService` | Cria no escopo (`companyId` nulo: global).                                        |
+| `EditDocumentTemplateService`   | Troca o nome e a lista de documentos. Na empresa, um global dá `NotAllowedError`. |
+| `DeleteDocumentTemplateService` | Exclui. Na empresa, um global dá `NotAllowedError`.                               |
+| `GetDocumentTemplateService`    | Busca: na empresa, os dela e os globais; na TI, só os globais.                    |
+| `ListDocumentTemplatesService`  | Lista paginada (20 por página, até 100), pelo nome, com filtro por parte do nome. |
+
+### Rotas de templates
+
+| Rota                                    | Quem                  | O que faz                                                                                              |
+| --------------------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------ |
+| `POST /global-document-templates`       | admin (`@AdminOnly`)  | Cria um global. 201 com `{ template }`.                                                                |
+| `GET /global-document-templates`        | admin                 | Lista os globais: `?page=1&perPage=20&name=basica`. 200 com `{ templates, total, page, perPage }`.     |
+| `GET /global-document-templates/:id`    | admin                 | Busca um global.                                                                                       |
+| `PUT /global-document-templates/:id`    | admin                 | Edita um global.                                                                                       |
+| `DELETE /global-document-templates/:id` | admin                 | Exclui um global. 204.                                                                                 |
+| `POST /document-templates`              | RH (`@CompanyScoped`) | Cria um template da empresa ativa.                                                                     |
+| `GET /document-templates`               | RH                    | Lista os globais e os da empresa, juntos, pelo nome. Cada um vem com `scope: "global"` ou `"company"`. |
+| `GET /document-templates/:id`           | RH                    | Busca um global ou da empresa.                                                                         |
+| `PUT /document-templates/:id`           | RH                    | Edita um da empresa. Um global dá 403.                                                                 |
+| `DELETE /document-templates/:id`        | RH                    | Exclui um da empresa. Um global dá 403. 204.                                                           |
+
+- **Contratos:** `documentTemplateRequestSchema`, `listDocumentTemplatesQuerySchema`, `documentTemplateResponseSchema` e `documentTemplateListResponseSchema`, no `@rh/contracts`. O schema do corpo já recusa chave repetida, com o erro no campo `key` do documento repetido. O DTO faz o mesmo (`@ArrayUnique`), e o teste de paridade confere. Os limites ficam escritos no contrato e no domínio, e `document-template-limits.spec.ts` confere que são iguais.
+- **Erros:**
+  - 400: dados inválidos (as regras acima), um documento enviado duas vezes, ou um `id` de documento num template novo;
+  - 403: o RH alterando ou excluindo um global, quem não é admin nas rotas globais, e a empresa ativa indisponível (`ACTIVE_COMPANY_UNAVAILABLE`);
+  - 404: template que não existe, de outra empresa, ou de empresa pelas rotas globais;
+  - 409: nome repetido no escopo, alteração simultânea, documento que não está mais no template e aba desatualizada (`ACTIVE_COMPANY_CHANGED`).
+- **Testes:** `test/infra/http/document-templates.e2e-spec.ts` garante que o template de uma empresa não aparece na outra e que o global é só leitura para o RH. `test/infra/database/prisma-document-templates-repository.e2e-spec.ts` confere a gravação só da diferença, a troca de chaves e os índices únicos.
 
 ## Project setup
 
